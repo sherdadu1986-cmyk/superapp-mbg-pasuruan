@@ -45,10 +45,14 @@ export interface AgeIndicator {
   isValid: boolean
 }
 
+export type Bnba3BFieldKey = keyof NormalizedBnba3B
+
 export interface Bnba3BValidationResult {
   isValid: boolean
   errors: string[]
   warnings: string[]
+  fieldErrors: Partial<Record<Bnba3BFieldKey, string[]>>
+  fieldWarnings: Partial<Record<Bnba3BFieldKey, string[]>>
   nikInfo: Nik3BParsedInfo
   anakNikInfo?: Nik3BParsedInfo
   ibuNikInfo?: Nik3BParsedInfo
@@ -379,43 +383,78 @@ export function validateBnba3BFull(
 
   const errors: string[] = []
   const warnings: string[] = []
+  const fieldErrors: Partial<Record<Bnba3BFieldKey, string[]>> = {}
+  const fieldWarnings: Partial<Record<Bnba3BFieldKey, string[]>> = {}
+
+  const addFieldError = (field: Bnba3BFieldKey, msg: string, combinedMsg?: string) => {
+    const existing = fieldErrors[field] || []
+    if (!existing.includes(msg)) {
+      fieldErrors[field] = [...existing, msg]
+    }
+    const targetCombined = combinedMsg || msg
+    if (!errors.includes(targetCombined)) {
+      errors.push(targetCombined)
+    }
+  }
+
+  const addFieldWarning = (field: Bnba3BFieldKey, msg: string, combinedMsg?: string) => {
+    const existing = fieldWarnings[field] || []
+    if (!existing.includes(msg)) {
+      fieldWarnings[field] = [...existing, msg]
+    }
+    const targetCombined = combinedMsg || msg
+    if (!warnings.includes(targetCombined)) {
+      warnings.push(targetCombined)
+    }
+  }
 
   if (!rec.sub_kategori) {
-    errors.push('Sub-kategori sasaran 3B wajib dipilih')
+    addFieldError('sub_kategori', 'Subkategori wajib dipilih', 'Sub-kategori sasaran 3B wajib dipilih')
   }
 
   // 1. Common Mandatory Fields
   if (!rec.nama_lengkap) {
-    errors.push('Nama lengkap wajib diisi (HURUF KAPITAL)')
+    addFieldError('nama_lengkap', 'Nama wajib diisi', 'Nama lengkap wajib diisi (HURUF KAPITAL)')
   }
   if (!rec.tanggal_lahir) {
-    errors.push('Tanggal lahir wajib diisi (DD/MM/YYYY)')
+    addFieldError('tanggal_lahir', 'Tanggal lahir wajib diisi', 'Tanggal lahir wajib diisi (DD/MM/YYYY)')
   }
   if (rec.gender !== 'L' && rec.gender !== 'P') {
-    errors.push('Gender wajib dipilih (L / P)')
+    addFieldError('gender', 'Gender wajib dipilih (L/P)', 'Gender wajib dipilih (L / P)')
+  }
+  if (!rec.type) {
+    addFieldError('type', 'Jenis identitas wajib diisi', 'Jenis identitas wajib diisi (nik)')
   }
 
   // 2. NIK Structure & Mismatch Check
   const nikInfo = parseNikStructure3B(rec.identity_code, refDate)
   if (!nikInfo.isFormatValid && nikInfo.error) {
-    errors.push(nikInfo.error)
+    addFieldError('identity_code', nikInfo.error)
   } else {
-    if (nikInfo.warning) warnings.push(nikInfo.warning)
-    if (rec.tanggal_lahir && nikInfo.extractedBirthIso && nikInfo.extractedGender) {
-      if (rec.tanggal_lahir !== nikInfo.extractedBirthIso || rec.gender !== nikInfo.extractedGender) {
-        errors.push(
-          `Tanggal lahir / Gender tidak cocok dengan kode NIK (NIK terbaca: ${nikInfo.extractedBirthDisplay} - ${nikInfo.extractedGender})`
-        )
+    if (nikInfo.warning) {
+      addFieldWarning('identity_code', nikInfo.warning)
+    }
+    if (nikInfo.extractedBirthIso && nikInfo.extractedGender) {
+      const birthMismatch = Boolean(rec.tanggal_lahir && rec.tanggal_lahir !== nikInfo.extractedBirthIso)
+      const genderMismatch = Boolean((rec.gender === 'L' || rec.gender === 'P') && rec.gender !== nikInfo.extractedGender)
+      if (birthMismatch || genderMismatch) {
+        const combined = `Tanggal lahir / Gender tidak cocok dengan kode NIK (NIK terbaca: ${nikInfo.extractedBirthDisplay} - ${nikInfo.extractedGender})`
+        if (birthMismatch) {
+          addFieldError('tanggal_lahir', `Tidak cocok dengan NIK (${nikInfo.extractedBirthDisplay})`, combined)
+        }
+        if (genderMismatch) {
+          addFieldError('gender', `Tidak cocok dengan NIK (${nikInfo.extractedGender})`, combined)
+        }
       }
     }
   }
 
   // 3. Duplicate Checks (Internal Excel & Global DB)
   if (options?.internalDuplicateRow) {
-    errors.push(`NIK ganda dengan baris ${options.internalDuplicateRow}`)
+    addFieldError('identity_code', `NIK ganda dengan baris ${options.internalDuplicateRow}`)
   }
   if (options?.duplicateMatch) {
-    errors.push(options.duplicateMatch.message)
+    addFieldError('identity_code', options.duplicateMatch.message)
   }
 
   // 4. Age & Sub-Category Specific Rules
@@ -428,18 +467,18 @@ export function validateBnba3BFull(
   const recipientMonths = rec.tanggal_lahir ? getCalendarMonthsDiff(rec.tanggal_lahir, refDate) : null
 
   if (rec.sub_kategori === 'POS - Ibu Hamil') {
-    if (rec.gender !== 'P') {
-      errors.push('Gender untuk POS - Ibu Hamil wajib Perempuan (P)')
+    if (rec.gender && rec.gender !== 'P') {
+      addFieldError('gender', 'Ibu Hamil wajib Perempuan (P)', 'Gender untuk POS - Ibu Hamil wajib Perempuan (P)')
     }
 
     if (rec.tanggal_lahir) {
       if (recipientMonths === null) {
-        errors.push('Format tanggal lahir tidak valid')
+        addFieldError('tanggal_lahir', 'Format tanggal lahir tidak valid')
       } else if (recipientMonths < 0) {
-        errors.push('Tanggal lahir tidak boleh melebihi hari ini')
+        addFieldError('tanggal_lahir', 'Tanggal lahir tidak boleh melebihi hari ini')
         recipientAgeIndicator = { months: recipientMonths, text: 'Tanggal lahir masa depan', isValid: false }
       } else if (recipientMonths < 6) {
-        errors.push('Belum masuk batas minimal usia 6 bulan')
+        addFieldError('tanggal_lahir', 'Belum masuk batas minimal usia 6 bulan')
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bulan (Min. 6 bulan)`, isValid: false }
       } else {
         const yrs = Math.floor(recipientMonths / 12)
@@ -448,36 +487,36 @@ export function validateBnba3BFull(
     }
 
     if (!rec.hpht) {
-      errors.push('HPHT wajib diisi (DD/MM/YYYY) untuk Ibu Hamil')
+      addFieldError('hpht', 'HPHT wajib diisi', 'HPHT wajib diisi (DD/MM/YYYY) untuk Ibu Hamil')
       hphtIndicator = { months: null, text: 'HPHT wajib diisi', isValid: false }
     } else {
       const hphtMonths = getCalendarMonthsDiff(rec.hpht, refDate)
       if (hphtMonths === null) {
-        errors.push('Format HPHT tidak valid')
+        addFieldError('hpht', 'Format HPHT tidak valid')
         hphtIndicator = { months: null, text: 'Format HPHT tidak valid', isValid: false }
       } else if (hphtMonths < 0) {
-        errors.push('HPHT tidak boleh melebihi tanggal hari ini')
+        addFieldError('hpht', 'HPHT tidak boleh melebihi tanggal hari ini')
         hphtIndicator = { months: hphtMonths, text: 'HPHT tidak boleh tanggal masa depan', isValid: false }
       } else if (hphtMonths > 11) {
-        errors.push(`HPHT melebihi batas maksimal 11 bulan ke belakang (${hphtMonths} bulan)`)
+        addFieldError('hpht', `HPHT maksimal 11 bulan lalu (${hphtMonths} bln)`, `HPHT melebihi batas maksimal 11 bulan ke belakang (${hphtMonths} bulan)`)
         hphtIndicator = { months: hphtMonths, text: `HPHT: ${hphtMonths} bln lalu (Maks. 11 bln)`, isValid: false }
       } else {
         hphtIndicator = { months: hphtMonths, text: `HPHT: ${hphtMonths} bln lalu (Memenuhi syarat ≤ 11 bln)`, isValid: true }
       }
     }
   } else if (rec.sub_kategori === 'POS - Ibu Menyusui') {
-    if (rec.gender !== 'P') {
-      errors.push('Gender untuk POS - Ibu Menyusui wajib Perempuan (P)')
+    if (rec.gender && rec.gender !== 'P') {
+      addFieldError('gender', 'Ibu Menyusui wajib Perempuan (P)', 'Gender untuk POS - Ibu Menyusui wajib Perempuan (P)')
     }
 
     if (rec.tanggal_lahir) {
       if (recipientMonths === null) {
-        errors.push('Format tanggal lahir tidak valid')
+        addFieldError('tanggal_lahir', 'Format tanggal lahir tidak valid')
       } else if (recipientMonths < 0) {
-        errors.push('Tanggal lahir tidak boleh melebihi hari ini')
+        addFieldError('tanggal_lahir', 'Tanggal lahir tidak boleh melebihi hari ini')
         recipientAgeIndicator = { months: recipientMonths, text: 'Tanggal lahir masa depan', isValid: false }
       } else if (recipientMonths < 6) {
-        errors.push('Belum masuk batas minimal usia 6 bulan')
+        addFieldError('tanggal_lahir', 'Belum masuk batas minimal usia 6 bulan')
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bulan (Min. 6 bulan)`, isValid: false }
       } else {
         const yrs = Math.floor(recipientMonths / 12)
@@ -486,40 +525,41 @@ export function validateBnba3BFull(
     }
 
     if (!rec.nama_anak) {
-      errors.push('Nama anak wajib diisi untuk Ibu Menyusui')
+      addFieldError('nama_anak', 'Nama anak wajib diisi', 'Nama anak wajib diisi untuk Ibu Menyusui')
     }
     if (!rec.type_identity_anak) {
-      errors.push('type_identity_anak wajib diisi (nik)')
+      addFieldError('type_identity_anak', 'Jenis identitas anak wajib diisi', 'type_identity_anak wajib diisi (nik)')
     }
 
     anakNikInfo = parseNikStructure3B(rec.identity_code_anak, refDate)
     if (!anakNikInfo.isFormatValid) {
-      errors.push(`NIK Anak: ${anakNikInfo.error}`)
+      addFieldError('identity_code_anak', anakNikInfo.error || 'NIK Anak harus 16 digit angka', `NIK Anak: ${anakNikInfo.error}`)
     } else {
-      if (anakNikInfo.warning) warnings.push(`NIK Anak: ${anakNikInfo.warning}`)
+      if (anakNikInfo.warning) {
+        addFieldWarning('identity_code_anak', anakNikInfo.warning, `NIK Anak: ${anakNikInfo.warning}`)
+      }
       if (rec.tanggal_lahir_anak && anakNikInfo.extractedBirthIso && rec.tanggal_lahir_anak !== anakNikInfo.extractedBirthIso) {
-        errors.push(
-          `Tanggal lahir anak tidak cocok dengan kode NIK anak (NIK terbaca: ${anakNikInfo.extractedBirthDisplay} - ${anakNikInfo.extractedGender})`
-        )
+        const msg = `Tanggal lahir anak tidak cocok dengan kode NIK anak (NIK terbaca: ${anakNikInfo.extractedBirthDisplay} - ${anakNikInfo.extractedGender})`
+        addFieldError('tanggal_lahir_anak', `Tidak cocok dengan NIK anak (${anakNikInfo.extractedBirthDisplay})`, msg)
       }
     }
 
     if (!rec.tanggal_lahir_anak) {
-      errors.push('Tanggal lahir anak wajib diisi untuk Ibu Menyusui')
+      addFieldError('tanggal_lahir_anak', 'Tgl lahir anak wajib diisi', 'Tanggal lahir anak wajib diisi untuk Ibu Menyusui')
       childAgeIndicator = { months: null, text: 'Tanggal lahir anak wajib diisi', isValid: false }
     } else {
       const childMonths = getCalendarMonthsDiff(rec.tanggal_lahir_anak, refDate)
       if (childMonths === null) {
-        errors.push('Format tanggal lahir anak tidak valid')
+        addFieldError('tanggal_lahir_anak', 'Format tgl lahir anak tidak valid', 'Format tanggal lahir anak tidak valid')
         childAgeIndicator = { months: null, text: 'Format tanggal lahir anak tidak valid', isValid: false }
       } else if (childMonths < 0) {
-        errors.push('Tanggal lahir anak tidak boleh melebihi hari ini')
+        addFieldError('tanggal_lahir_anak', 'Tgl lahir anak melebihi hari ini', 'Tanggal lahir anak tidak boleh melebihi hari ini')
         childAgeIndicator = { months: childMonths, text: 'Tanggal lahir anak masa depan', isValid: false }
       } else if (childMonths < 6) {
-        errors.push(`Usia anak belum masuk batas minimal 6 bulan (saat ini ${childMonths} bulan)`)
+        addFieldError('tanggal_lahir_anak', `Usia anak minimal 6 bulan (saat ini ${childMonths} bln)`, `Usia anak belum masuk batas minimal 6 bulan (saat ini ${childMonths} bulan)`)
         childAgeIndicator = { months: childMonths, text: `Umur anak: ${childMonths} bln (Min. 6 bln)`, isValid: false }
       } else if (childMonths > 24) {
-        errors.push(`Usia anak melebihi batas maksimal 24 bulan / 2 tahun (saat ini ${childMonths} bulan)`)
+        addFieldError('tanggal_lahir_anak', `Usia anak maksimal 24 bulan (saat ini ${childMonths} bln)`, `Usia anak melebihi batas maksimal 24 bulan / 2 tahun (saat ini ${childMonths} bulan)`)
         childAgeIndicator = { months: childMonths, text: `Umur anak: ${childMonths} bln (> maks 24 bln)`, isValid: false }
       } else {
         childAgeIndicator = { months: childMonths, text: `Umur anak: ${childMonths} bulan (Memenuhi syarat 6–24 bln)`, isValid: true }
@@ -528,16 +568,16 @@ export function validateBnba3BFull(
   } else if (rec.sub_kategori === 'POS - Balita') {
     if (rec.tanggal_lahir) {
       if (recipientMonths === null) {
-        errors.push('Format tanggal lahir tidak valid')
+        addFieldError('tanggal_lahir', 'Format tanggal lahir tidak valid')
         recipientAgeIndicator = { months: null, text: 'Format tanggal lahir tidak valid', isValid: false }
       } else if (recipientMonths < 0) {
-        errors.push('Tanggal lahir tidak boleh melebihi hari ini')
+        addFieldError('tanggal_lahir', 'Tanggal lahir tidak boleh melebihi hari ini')
         recipientAgeIndicator = { months: recipientMonths, text: 'Tanggal lahir masa depan', isValid: false }
       } else if (recipientMonths < 6) {
-        errors.push('Belum masuk batas minimal usia 6 bulan')
+        addFieldError('tanggal_lahir', `Usia balita minimal 6 bulan (saat ini ${recipientMonths} bln)`, 'Belum masuk batas minimal usia 6 bulan')
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bulan (< min 6 bln)`, isValid: false }
       } else if (recipientMonths >= 60) {
-        errors.push(`Usia melebihi batas maksimal Balita (59 bulan) (saat ini ${recipientMonths} bulan)`)
+        addFieldError('tanggal_lahir', `Usia maksimal Balita 59 bulan (saat ini ${recipientMonths} bln)`, `Usia melebihi batas maksimal Balita (59 bulan) (saat ini ${recipientMonths} bulan)`)
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bln (> maks 59 bln)`, isValid: false }
       } else {
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bulan (Memenuhi syarat 6–59 bln)`, isValid: true }
@@ -545,16 +585,25 @@ export function validateBnba3BFull(
     }
 
     if (!rec.nama_ibu) {
-      errors.push('Nama ibu wajib diisi untuk Balita')
+      addFieldError('nama_ibu', 'Nama ibu wajib diisi', 'Nama ibu wajib diisi untuk Balita')
     }
     if (!rec.type_identity_ibu) {
-      errors.push('type_identity_ibu wajib diisi (nik)')
+      addFieldError('type_identity_ibu', 'Jenis identitas ibu wajib diisi', 'type_identity_ibu wajib diisi (nik)')
     }
     ibuNikInfo = parseNikStructure3B(rec.identity_code_ibu, refDate)
     if (!ibuNikInfo.isFormatValid) {
-      errors.push(`NIK Ibu: ${ibuNikInfo.error}`)
+      addFieldError('identity_code_ibu', ibuNikInfo.error || 'NIK Ibu harus 16 digit angka', `NIK Ibu: ${ibuNikInfo.error}`)
     } else if (ibuNikInfo.warning) {
-      warnings.push(`NIK Ibu: ${ibuNikInfo.warning}`)
+      addFieldWarning('identity_code_ibu', ibuNikInfo.warning, `NIK Ibu: ${ibuNikInfo.warning}`)
+    }
+  } else {
+    // Subkategori belum dipilih: tetap cek format tanggal lahir umum jika sudah terisi
+    if (rec.tanggal_lahir) {
+      if (recipientMonths === null) {
+        addFieldError('tanggal_lahir', 'Format tanggal lahir tidak valid')
+      } else if (recipientMonths < 0) {
+        addFieldError('tanggal_lahir', 'Tanggal lahir tidak boleh melebihi hari ini')
+      }
     }
   }
 
@@ -562,6 +611,8 @@ export function validateBnba3BFull(
     isValid: errors.length === 0,
     errors,
     warnings,
+    fieldErrors,
+    fieldWarnings,
     nikInfo,
     anakNikInfo,
     ibuNikInfo,

@@ -58,6 +58,72 @@ export function normalizeSubKategori3B(val?: string | null): SubKategori3B {
   return 'POS - Balita'
 }
 
+export function normalizeSubKategoriStrict3B(val?: string | null): SubKategori3B | '' {
+  const s = String(val || '').trim().toLowerCase()
+  if (!s) return ''
+  if (s.includes('hamil') || s.includes('bumil')) return 'POS - Ibu Hamil'
+  if (s.includes('menyusui') || s.includes('busui')) return 'POS - Ibu Menyusui'
+  if (s.includes('balita') || s.includes('anak') || s.includes('bayi')) return 'POS - Balita'
+  return ''
+}
+
+/**
+ * Changing Sub-Kategori automatically clears unused conditional fields and sets active defaults.
+ */
+export function applySubKategoriChange3B(
+  prev: NormalizedBnba3B,
+  nextSubKategori: SubKategori3B | ''
+): NormalizedBnba3B {
+  if (nextSubKategori === 'POS - Balita') {
+    return {
+      ...prev,
+      sub_kategori: 'POS - Balita',
+      hpht: '',
+      nama_anak: '',
+      type_identity_anak: '',
+      identity_code_anak: '',
+      tanggal_lahir_anak: '',
+      type_identity_ibu: prev.type_identity_ibu || 'nik',
+    }
+  }
+  if (nextSubKategori === 'POS - Ibu Hamil') {
+    return {
+      ...prev,
+      sub_kategori: 'POS - Ibu Hamil',
+      nama_anak: '',
+      type_identity_anak: '',
+      identity_code_anak: '',
+      tanggal_lahir_anak: '',
+      nama_ibu: '',
+      type_identity_ibu: '',
+      identity_code_ibu: '',
+    }
+  }
+  if (nextSubKategori === 'POS - Ibu Menyusui') {
+    return {
+      ...prev,
+      sub_kategori: 'POS - Ibu Menyusui',
+      hpht: '',
+      type_identity_anak: prev.type_identity_anak || 'nik',
+      nama_ibu: '',
+      type_identity_ibu: '',
+      identity_code_ibu: '',
+    }
+  }
+  return {
+    ...prev,
+    sub_kategori: '',
+    hpht: '',
+    nama_anak: '',
+    type_identity_anak: '',
+    identity_code_anak: '',
+    tanggal_lahir_anak: '',
+    nama_ibu: '',
+    type_identity_ibu: '',
+    identity_code_ibu: '',
+  }
+}
+
 export function subKategoriToPosisi(subKat?: SubKategori3B | '' | null): 'Bumil' | 'Busui' | 'Balita' {
   if (subKat === 'POS - Ibu Hamil') return 'Bumil'
   if (subKat === 'POS - Ibu Menyusui') return 'Busui'
@@ -712,7 +778,7 @@ export async function parse3BExcelFile(
       continue
     }
 
-    const subKategori = normalizeSubKategori3B(String(row[idxSubKat] ?? ''))
+    const subKategori = normalizeSubKategoriStrict3B(String(row[idxSubKat] ?? ''))
     const strictGender = parseGenderStrict3B(row[idxGender])
     const tanggalLahir = parse3BDateToIso(row[idxTgl])
 
@@ -722,7 +788,7 @@ export async function parse3BExcelFile(
     const normalizedForValidation: NormalizedBnba3B = {
       nama_lengkap: firstCell,
       tanggal_lahir: tanggalLahir,
-      gender: (strictGender || 'X') as any,
+      gender: strictGender,
       type: String(row[idxType] || 'nik').trim().toLowerCase() || 'nik',
       identity_code: rawNikStr,
       kategori: String(row[idxKategori] || 'POS').trim().toUpperCase() || 'POS',
@@ -757,15 +823,7 @@ export async function parse3BExcelFile(
       internalDuplicateRow: internalDupRow,
     })
 
-    const cleanNormalized: NormalizedBnba3B = {
-      ...normalizedForValidation,
-      gender: strictGender || 'L',
-      identity_code: cleanNikString(rawNikStr),
-      identity_code_anak: cleanNikString(rawAnakNikStr),
-      identity_code_ibu: cleanNikString(rawIbuNikStr),
-    }
-
-    const { fullPayload } = buildBnba3BPayloads(selectedKelompokId, cleanNormalized)
+    const { fullPayload } = buildBnba3BPayloads(selectedKelompokId, normalizedForValidation)
 
     const item: PenerimaManfaatBnba = {
       id: `bnba-3b-${Date.now()}-${r}`,
@@ -775,7 +833,7 @@ export async function parse3BExcelFile(
 
     parsedRows.push({
       item,
-      normalized: cleanNormalized,
+      normalized: normalizedForValidation,
       validation,
       rowNumber: excelRowNum,
     })
@@ -787,6 +845,63 @@ export async function parse3BExcelFile(
     totalRows: parsedRows.length,
     validCount,
     invalidCount: parsedRows.length - validCount,
+    skippedExampleCount,
+  }
+}
+
+/**
+ * Re-run full Pre-Save Validation Guard (including internal duplicate check & DB duplicate check)
+ * across all rows whenever a cell is edited inline or a row is deleted.
+ */
+export function recomputeImport3BAudit(
+  rows: Parsed3BImportRow[],
+  selectedKelompokId: string,
+  globalNikMap?: Map<string, GlobalNikRecordInfo[]>,
+  skippedExampleCount = 0
+): Parsed3BImportResult {
+  const seenNiks = new Map<string, number>()
+
+  const updatedRows: Parsed3BImportRow[] = rows.map((row, idx) => {
+    const rowNum = row.rowNumber || idx + 1
+    const rawNik = String(row.normalized.identity_code ?? '').trim()
+
+    let internalDupRow: number | null = null
+    if (/^\d{16}$/.test(rawNik)) {
+      if (seenNiks.has(rawNik)) {
+        internalDupRow = seenNiks.get(rawNik)!
+      } else {
+        seenNiks.set(rawNik, rowNum)
+      }
+    }
+
+    const dbMatches = globalNikMap && /^\d{16}$/.test(rawNik) ? globalNikMap.get(rawNik) : undefined
+    const dbDupMatch = dbMatches && dbMatches.length > 0
+      ? { ...dbMatches[0], message: formatDuplicateMessage(dbMatches[0]) }
+      : null
+
+    const validation = validateBnba3BFull(row.normalized, {
+      duplicateMatch: dbDupMatch,
+      internalDuplicateRow: internalDupRow,
+    })
+
+    const { fullPayload } = buildBnba3BPayloads(selectedKelompokId, row.normalized)
+    return {
+      ...row,
+      rowNumber: rowNum,
+      item: {
+        ...row.item,
+        ...fullPayload,
+      },
+      validation,
+    }
+  })
+
+  const validCount = updatedRows.filter(r => r.validation.isValid).length
+  return {
+    rows: updatedRows,
+    totalRows: updatedRows.length,
+    validCount,
+    invalidCount: updatedRows.length - validCount,
     skippedExampleCount,
   }
 }

@@ -26,11 +26,13 @@ import {
 } from '@/lib/data-helpers'
 import { validateNikStructure, checkDuplicateNik, auditIdentityNumber, auditNik, type NikValidationResult, type DuplicateNikMatch, type IdentityAuditResult, type NikAuditDetail, type IdType, type IdStatus } from '@/utils/nikValidator'
 import LembarDistribusiPrint from '@/components/LembarDistribusiPrint'
+import Bnba3BImportWizard from '@/components/Bnba3BImportWizard'
 import { TableSkeleton } from '@/components/TableSkeleton'
 import { showToast } from '@/components/toast'
 import {
   BNBA_3B_HEADERS,
   type SubKategori3B,
+  type NormalizedBnba3B,
   type Parsed3BImportResult,
   normalizeBnba3BFields,
   buildBnba3BPayloads,
@@ -38,6 +40,7 @@ import {
   downloadTemplateBnba3B,
   exportBnba3BExcel,
   parse3BExcelFile,
+  recomputeImport3BAudit,
   formatIsoToDDMMYYYY,
   normalizeSubKategori3B,
   subKategoriToPosisi,
@@ -258,7 +261,7 @@ function KelompokPenerimaManfaatContent() {
   // BNBA Excel Import States
   const [importPreviewData, setImportPreviewData] = useState<PenerimaManfaatBnba[]>([])
   const [import3BAudit, setImport3BAudit] = useState<Parsed3BImportResult | null>(null)
-  const [importAuditFilter, setImportAuditFilter] = useState<'all' | 'valid' | 'invalid'>('all')
+  const [import3BKelompokId, setImport3BKelompokId] = useState<string>('')
   const [showImportConfirmModal, setShowImportConfirmModal] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
 
@@ -3007,8 +3010,8 @@ const getBnbaCountForGroup = (
           return
         }
 
+        setImport3BKelompokId(selectedKelompokId)
         setImport3BAudit(result)
-        setImportAuditFilter('all')
         setImportPreviewData(result.rows.map(r => r.item))
         setShowImportConfirmModal(true)
       } catch (err: any) {
@@ -3116,6 +3119,83 @@ const getBnbaCountForGroup = (
       }
     }
     reader.readAsBinaryString(file)
+  }
+
+  // Inline edit, row delete & file replace handlers for SIPGN 3B Import Wizard
+  const handleUpdateImport3BRow = (
+    rowIndex: number,
+    updater: (prev: NormalizedBnba3B) => NormalizedBnba3B
+  ) => {
+    setImport3BAudit(prevAudit => {
+      if (!prevAudit) return prevAudit
+      const nextRows = prevAudit.rows.map((row, idx) =>
+        idx === rowIndex ? { ...row, normalized: updater(row.normalized) } : row
+      )
+      const targetId = import3BKelompokId || activeBnbaGroup?.id || ''
+      const globalNikMap = buildGlobalNikLookupMap(allBnbaRecords, kpmItems)
+      const recomputed = recomputeImport3BAudit(
+        nextRows,
+        targetId,
+        globalNikMap,
+        prevAudit.skippedExampleCount
+      )
+      setImportPreviewData(recomputed.rows.map(r => r.item))
+      return recomputed
+    })
+  }
+
+  const handleDeleteImport3BRow = (rowIndex: number) => {
+    setImport3BAudit(prevAudit => {
+      if (!prevAudit) return prevAudit
+      const nextRows = prevAudit.rows.filter((_, idx) => idx !== rowIndex)
+      const targetId = import3BKelompokId || activeBnbaGroup?.id || ''
+      const globalNikMap = buildGlobalNikLookupMap(allBnbaRecords, kpmItems)
+      const recomputed = recomputeImport3BAudit(
+        nextRows,
+        targetId,
+        globalNikMap,
+        prevAudit.skippedExampleCount
+      )
+      setImportPreviewData(recomputed.rows.map(r => r.item))
+      return recomputed
+    })
+  }
+
+  const handleReplaceImport3BFile = async (file: File) => {
+    if (!activeBnbaGroup) return
+    try {
+      const activeKelompokUuid = await resolveSupabaseKelompokUuid(activeBnbaGroup)
+      const selectedKelompokId = activeKelompokUuid || activeBnbaGroup.id
+      const globalNikMap = buildGlobalNikLookupMap(allBnbaRecords, kpmItems)
+      const result = await parse3BExcelFile(file, selectedKelompokId, globalNikMap)
+
+      if (result.totalRows === 0) {
+        showToast({
+          type: 'warning',
+          title: 'Data Tidak Ditemukan',
+          message:
+            result.skippedExampleCount > 0
+              ? 'File hanya berisi baris contoh bawaan template. Silakan isi data warga penerima terlebih dahulu.'
+              : 'File Excel kosong atau tidak memiliki baris data yang dapat diimpor.'
+        })
+        return
+      }
+
+      setImport3BKelompokId(selectedKelompokId)
+      setImport3BAudit(result)
+      setImportPreviewData(result.rows.map(r => r.item))
+      showToast({
+        type: 'success',
+        title: 'File Excel Dimuat',
+        message: `${result.totalRows} baris data siap diperiksa pada Langkah 2.`
+      })
+    } catch (err: any) {
+      showToast({
+        type: 'error',
+        title: 'Gagal Membaca Excel 3B',
+        message: err?.message || 'Format file tidak sesuai'
+      })
+    }
   }
 
   // Helper to resolve or create valid UUID for kelompok_id in Supabase
@@ -5969,23 +6049,38 @@ const getBnbaCountForGroup = (
         </div>
       )}
 
-      {/* Import Preview & Confirmation Modal */}
-      {showImportConfirmModal && (
+      {/* Import Preview: SIPGN 3-Step Clean Wizard (3B Posyandu) or School Modal */}
+      {showImportConfirmModal && import3BAudit && (
+        <Bnba3BImportWizard
+          groupName={activeBnbaGroup?.nama || 'Posyandu'}
+          audit={import3BAudit}
+          isImporting={isImporting}
+          onUpdateRowField={handleUpdateImport3BRow}
+          onDeleteRow={handleDeleteImport3BRow}
+          onReplaceExcelFile={handleReplaceImport3BFile}
+          onDownloadTemplate={() => downloadTemplateBnba3B()}
+          onClose={() => {
+            setShowImportConfirmModal(false)
+            setImportPreviewData([])
+            setImport3BAudit(null)
+            setImport3BKelompokId('')
+          }}
+          onConfirmSave={confirmExecuteImport}
+        />
+      )}
+
+      {showImportConfirmModal && !import3BAudit && (
         <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className={`bg-white rounded-xl shadow-2xl w-full overflow-hidden border border-slate-200 animate-fadeIn my-auto max-h-[90vh] flex flex-col text-xs ${
-            import3BAudit ? 'max-w-[95vw]' : 'max-w-3xl'
-          }`}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border border-slate-200 animate-fadeIn my-auto max-h-[90vh] flex flex-col text-xs">
             <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet size={18} className="text-slate-800" />
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm">
-                    {import3BAudit ? 'Pratinjau & Audit Validasi Excel BNBA 3B (Pre-Save Guard)' : 'Konfirmasi Import Data BNBA'}
+                    Konfirmasi Import Data BNBA
                   </h3>
                   <p className="text-[11px] text-slate-500">
-                    {import3BAudit
-                      ? `Audit baris per baris untuk ${activeBnbaGroup?.nama}${import3BAudit.skippedExampleCount > 0 ? ` (${import3BAudit.skippedExampleCount} baris contoh template dilewati)` : ''}.`
-                      : <>Ditemukan <strong className="text-slate-900">{importPreviewData.length}</strong> baris data BNBA yang terverifikasi valid.</>}
+                    Ditemukan <strong className="text-slate-900">{importPreviewData.length}</strong> baris data BNBA yang terverifikasi valid.
                   </p>
                 </div>
               </div>
@@ -5995,205 +6090,63 @@ const getBnbaCountForGroup = (
             </div>
 
             <div className="p-4 flex-1 overflow-y-auto space-y-3 bg-slate-50">
-              {import3BAudit ? (
-                <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3">
-                  {/* Ringkasan Atas */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-3 py-1 rounded-md bg-slate-100 text-slate-900 border border-slate-300 font-bold">
-                      Total Baris: <span className="font-mono">{import3BAudit.totalRows}</span>
-                    </span>
-                    <span className="px-3 py-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold">
-                      ✓ Siap Simpan (Valid): <span className="font-mono">{import3BAudit.validCount}</span>
-                    </span>
-                    <span className="px-3 py-1 rounded-md bg-red-50 text-red-800 border border-red-300 font-bold">
-                      ✕ Bermasalah / Ditolak: <span className="font-mono">{import3BAudit.invalidCount}</span>
-                    </span>
-                  </div>
-
-                  {/* Filter Cepat Pratinjau */}
-                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => setImportAuditFilter('all')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold transition cursor-pointer ${
-                        importAuditFilter === 'all' ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-white'
-                      }`}
-                    >
-                      Semua ({import3BAudit.totalRows})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setImportAuditFilter('valid')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold transition cursor-pointer ${
-                        importAuditFilter === 'valid' ? 'bg-emerald-700 text-white' : 'text-slate-700 hover:bg-white'
-                      }`}
-                    >
-                      Valid ({import3BAudit.validCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setImportAuditFilter('invalid')}
-                      className={`px-2.5 py-1 rounded text-[11px] font-bold transition cursor-pointer ${
-                        importAuditFilter === 'invalid' ? 'bg-red-700 text-white' : 'text-slate-700 hover:bg-white'
-                      }`}
-                    >
-                      Bermasalah ({import3BAudit.invalidCount})
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-slate-600 font-medium">
-                  Data yang akan diimpor ke kelompok <strong className="text-slate-900">{activeBnbaGroup?.nama}</strong>:
-                </p>
-              )}
+              <p className="text-slate-600 font-medium">
+                Data yang akan diimpor ke kelompok <strong className="text-slate-900">{activeBnbaGroup?.nama}</strong>:
+              </p>
 
               {/* Scrollable Container with max-h-[420px] and sticky top-0 header */}
               <div className="max-h-[420px] overflow-y-auto overflow-x-auto border border-slate-200 rounded-lg scrollbar-thin bg-white">
-                {import3BAudit ? (() => {
-                  const filteredImportRows = import3BAudit.rows.filter(r => {
-                    if (importAuditFilter === 'valid') return r.validation.isValid
-                    if (importAuditFilter === 'invalid') return !r.validation.isValid
-                    return true
-                  })
-                  return (
-                    <table className="w-full text-left border-collapse text-[11px] whitespace-nowrap">
-                      <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-slate-700 font-bold z-10 shadow-2xs">
-                        <tr>
-                          <th className="py-2.5 px-2.5 text-center">Baris</th>
-                          <th className="py-2.5 px-3 min-w-[240px]">Status Validasi</th>
-                          {BNBA_3B_HEADERS.map(h => (
-                            <th key={h} className="py-2.5 px-3">{h}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 bg-white font-medium">
-                        {filteredImportRows.length > 0 ? (
-                          filteredImportRows.map((r, idx) => {
-                            const n = r.normalized
-                            const isBumil = n.sub_kategori === 'POS - Ibu Hamil'
-                            const isBusui = n.sub_kategori === 'POS - Ibu Menyusui'
-                            const isBalita = n.sub_kategori === 'POS - Balita'
-                            return (
-                              <tr key={idx} className={r.validation.isValid ? 'hover:bg-slate-50' : 'bg-red-50 hover:bg-red-100/70'}>
-                                <td className="py-2 px-2.5 text-slate-600 text-center font-mono font-bold">{r.rowNumber}</td>
-                                <td className="py-2 px-3 whitespace-normal min-w-[240px]">
-                                  {r.validation.isValid ? (
-                                    <div className="space-y-0.5">
-                                      <span className="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-[10px]">
-                                        ✓ Valid
-                                      </span>
-                                      {r.validation.warnings.length > 0 && (
-                                        <div className="text-[10px] font-semibold text-amber-800">
-                                          ⚠️ {r.validation.warnings.join(' · ')}
-                                        </div>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    <div className="space-y-0.5">
-                                      {r.validation.errors.map((errMsg, eIdx) => (
-                                        <div key={eIdx} className="text-[10.5px] font-bold text-red-800 leading-snug">
-                                          ✕ {errMsg}
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-                                </td>
-                                <td className="py-2 px-3 font-bold text-slate-900">{n.nama_lengkap || '-'}</td>
-                                <td className="py-2 px-3 font-mono">{formatIsoToDDMMYYYY(n.tanggal_lahir)}</td>
-                                <td className="py-2 px-3 text-center font-bold">{n.gender}</td>
-                                <td className="py-2 px-3 text-center font-mono">{n.type}</td>
-                                <td className="py-2 px-3 font-mono font-bold">{n.identity_code || '-'}</td>
-                                <td className="py-2 px-3 text-center font-bold">{n.kategori}</td>
-                                <td className="py-2 px-3 font-semibold">{n.sub_kategori}</td>
-                                <td className={`py-2 px-3 font-mono ${!isBumil ? 'bg-slate-100 text-slate-400 text-center' : ''}`}>
-                                  {isBumil ? formatIsoToDDMMYYYY(n.hpht) : '—'}
-                                </td>
-                                <td className={!isBusui ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3'}>{isBusui ? (n.nama_anak || '-') : '—'}</td>
-                                <td className={!isBusui ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3 text-center font-mono'}>{isBusui ? n.type_identity_anak : '—'}</td>
-                                <td className={!isBusui ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3 font-mono'}>{isBusui ? (n.identity_code_anak || '-') : '—'}</td>
-                                <td className={!isBusui ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3 font-mono'}>{isBusui ? formatIsoToDDMMYYYY(n.tanggal_lahir_anak) : '—'}</td>
-                                <td className={!isBalita ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3'}>{isBalita ? (n.nama_ibu || '-') : '—'}</td>
-                                <td className={!isBalita ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3 text-center font-mono'}>{isBalita ? n.type_identity_ibu : '—'}</td>
-                                <td className={!isBalita ? 'py-2 px-3 bg-slate-100 text-slate-400 text-center' : 'py-2 px-3 font-mono'}>{isBalita ? (n.identity_code_ibu || '-') : '—'}</td>
-                              </tr>
-                            )
-                          })
-                        ) : (
-                          <tr>
-                            <td colSpan={17} className="py-8 text-center text-slate-400 font-medium">
-                              Tidak ada baris pada filter ini.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  )
-                })() : (
-                  <table className="w-full text-left border-collapse text-[11px]">
-                    <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase z-10 shadow-2xs">
-                      <tr>
-                        <th className="py-2.5 px-3 text-center w-10">#</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">NIK / NISN</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">NAMA LENGKAP</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">TGL LAHIR</th>
-                        <th className="py-2.5 px-3 text-center whitespace-nowrap">JK</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">ORTU / WALI</th>
-                        <th className="py-2.5 px-3 text-center whitespace-nowrap">POSISI</th>
-                        <th className="py-2.5 px-3 text-center whitespace-nowrap">KELAS</th>
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase z-10 shadow-2xs">
+                    <tr>
+                      <th className="py-2.5 px-3 text-center w-10">#</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">NIK / NISN</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">NAMA LENGKAP</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">TGL LAHIR</th>
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">JK</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">ORTU / WALI</th>
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">POSISI</th>
+                      <th className="py-2.5 px-3 text-center whitespace-nowrap">KELAS</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 bg-white font-medium">
+                    {importPreviewData.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50 transition">
+                        <td className="py-2 px-3 text-slate-400 text-center font-bold">{idx + 1}</td>
+                        <td className="py-2 px-3 font-mono font-bold text-slate-800">{row.nisn_nik}</td>
+                        <td className="py-2 px-3 font-bold text-slate-900">{row.nama_lengkap}</td>
+                        <td className="py-2 px-3 font-mono text-slate-800 font-semibold">{row.tanggal_lahir}</td>
+                        <td className="py-2 px-3 text-center font-bold text-slate-800">
+                          {row.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'}
+                        </td>
+                        <td className="py-2 px-3 text-slate-700">{row.nama_ortu}</td>
+                        <td className="py-2 px-3 text-center font-semibold text-slate-700">{row.posisi}</td>
+                        <td className="py-2 px-3 text-center font-mono text-slate-700">{row.kelas}</td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white font-medium">
-                      {importPreviewData.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50 transition">
-                          <td className="py-2 px-3 text-slate-400 text-center font-bold">{idx + 1}</td>
-                          <td className="py-2 px-3 font-mono font-bold text-slate-800">{row.nisn_nik}</td>
-                          <td className="py-2 px-3 font-bold text-slate-900">{row.nama_lengkap}</td>
-                          <td className="py-2 px-3 font-mono text-slate-800 font-semibold">{row.tanggal_lahir}</td>
-                          <td className="py-2 px-3 text-center font-bold text-slate-800">
-                            {row.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'}
-                          </td>
-                          <td className="py-2 px-3 text-slate-700">{row.nama_ortu}</td>
-                          <td className="py-2 px-3 text-center font-semibold text-slate-700">{row.posisi}</td>
-                          <td className="py-2 px-3 text-center font-mono text-slate-700">{row.kelas}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
 
-            <div className="p-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] text-slate-500">
-                {import3BAudit && import3BAudit.invalidCount > 0 && (
-                  <span>Baris bermasalah ({import3BAudit.invalidCount}) akan dilewati secara otomatis agar database tetap bersih.</span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setShowImportConfirmModal(false); setImportPreviewData([]); setImport3BAudit(null); }}
-                  disabled={isImporting}
-                  className="px-4 py-1.5 bg-white border border-slate-300 rounded-md font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-                >
-                  {import3BAudit ? 'Batal / Perbaiki File Excel' : 'Batal'}
-                </button>
-                <button
-                  type="button"
-                  onClick={confirmExecuteImport}
-                  disabled={isImporting || (Boolean(import3BAudit) && import3BAudit?.validCount === 0)}
-                  className="px-5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  {isImporting ? <RotateCw size={14} className="animate-spin" /> : <Upload size={14} />}
-                  <span>
-                    {isImporting
-                      ? 'Menyimpan Data Valid...'
-                      : import3BAudit
-                      ? `Simpan ${import3BAudit.validCount} Data Valid ke Database`
-                      : `Ya, Impor ${importPreviewData.length} Data`}
-                  </span>
-                </button>
-              </div>
+            <div className="p-3 bg-white border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setShowImportConfirmModal(false); setImportPreviewData([]); setImport3BAudit(null); }}
+                disabled={isImporting}
+                className="px-4 py-1.5 bg-white border border-slate-300 rounded-md font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmExecuteImport}
+                disabled={isImporting}
+                className="px-5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md font-bold transition cursor-pointer flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                {isImporting ? <RotateCw size={14} className="animate-spin" /> : <Upload size={14} />}
+                <span>{isImporting ? 'Menyimpan Data Valid...' : `Ya, Impor ${importPreviewData.length} Data`}</span>
+              </button>
             </div>
           </div>
         </div>
