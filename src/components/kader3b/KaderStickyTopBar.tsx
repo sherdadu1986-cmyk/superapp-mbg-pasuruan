@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import { MapPin, Upload, Download, Lock, LockOpen } from 'lucide-react'
+import { MapPin, Upload, Download, Lock, LockOpen, FileText } from 'lucide-react'
 import { OFFICIAL_POSYANDU_OPTIONS, type KaderTabKey } from '@/lib/kader3b'
 
 export interface StickyTabCounts {
@@ -21,6 +21,7 @@ interface KaderStickyTopBarProps {
   isImportingExcel: boolean
   onTriggerImport: () => void
   onOpenDownload: () => void
+  onOpenPdfPreview: () => void
   lastSavedText: string
   tabCounts: StickyTabCounts
 }
@@ -46,11 +47,12 @@ export default function KaderStickyTopBar({
   isImportingExcel,
   onTriggerImport,
   onOpenDownload,
+  onOpenPdfPreview,
   lastSavedText,
   tabCounts
 }: KaderStickyTopBarProps) {
   return (
-    <header className="sticky top-16 z-30 -mx-4 -mt-4 md:-mx-6 md:-mt-6 lg:-mx-8 lg:-mt-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-2.5 pb-2.5 bg-white/95 backdrop-blur border-b border-slate-200 space-y-2">
+    <header className="no-print sticky top-16 z-30 -mx-4 -mt-4 md:-mx-6 md:-mt-6 lg:-mx-8 lg:-mt-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-2.5 pb-2.5 bg-white/95 backdrop-blur border-b border-slate-200 space-y-2">
       {/* Baris 1: Dropdown Posyandu di kiri + Impor & Download Excel di kanan */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1 max-w-xs">
@@ -98,20 +100,33 @@ export default function KaderStickyTopBar({
             onClick={onTriggerImport}
             disabled={isImportingExcel}
             title="Impor Excel Kader"
-            className="h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            className="h-9 px-2 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
           >
             <Upload size={14} className="text-slate-600 shrink-0" />
-            <span>{isImportingExcel ? 'Impor...' : 'Impor Excel'}</span>
+            <span className="hidden sm:inline">{isImportingExcel ? 'Impor...' : 'Impor Excel'}</span>
+            <span className="sm:hidden">{isImportingExcel ? '...' : 'Impor'}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenDownload}
             title="Download Excel Siap Master"
-            className="h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+            className="h-9 px-2 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <Download size={14} className="text-emerald-600 shrink-0" />
             <span className="hidden sm:inline">Download Excel</span>
+            <span className="sm:hidden">Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPdfPreview}
+            title="Preview & Download PDF Cetak A4"
+            className="h-9 px-2 sm:px-3 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100/80 text-rose-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <FileText size={14} className="text-rose-600 shrink-0" />
+            <span className="hidden sm:inline">Preview PDF</span>
+            <span className="sm:hidden">PDF</span>
           </button>
         </div>
       </div>

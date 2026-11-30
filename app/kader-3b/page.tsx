@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Plus, Download, Trash2, Users } from 'lucide-react'
+import { Plus, Download, Trash2, Users, FileText } from 'lucide-react'
 import { showToast } from '@/components/toast'
 import KaderStickyTopBar, {
   type StickyTabCounts
@@ -9,6 +9,7 @@ import KaderStickyTopBar, {
 import KaderCompactList from '@/components/kader3b/KaderCompactList'
 import KaderFormDrawerModal from '@/components/kader3b/KaderFormDrawerModal'
 import DownloadExcelModal from '@/components/kader3b/DownloadExcelModal'
+import KaderPdfPreviewModal from '@/components/kader3b/KaderPdfPreviewModal'
 import AdminPinModal from '@/components/kader3b/AdminPinModal'
 import {
   ALL_SUB_KATEGORI_KEYS,
@@ -81,6 +82,7 @@ export default function PortalKader3BPage() {
     subKat: 'POS - Balita'
   })
   const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false)
+  const [showPdfPreviewModal, setShowPdfPreviewModal] = useState<boolean>(false)
 
   const excelInputRef = useRef<HTMLInputElement>(null)
   const draftSnapshotRef = useRef<{
@@ -504,7 +506,7 @@ export default function PortalKader3BPage() {
   const singleValidCount = isAll3BMode ? 0 : validRows.length
 
   return (
-    <div className="w-full overflow-x-clip">
+    <div className="w-full overflow-x-clip print:overflow-visible">
       {/* Hidden File Input for Excel Import */}
       <input
         ref={excelInputRef}
@@ -525,12 +527,13 @@ export default function PortalKader3BPage() {
         isImportingExcel={isImportingExcel}
         onTriggerImport={() => excelInputRef.current?.click()}
         onOpenDownload={() => setShowDownloadModal(true)}
+        onOpenPdfPreview={() => setShowPdfPreviewModal(true)}
         lastSavedText={lastSavedText}
         tabCounts={tabCounts}
       />
 
       {/* Main Content Body on Clean Slate-50 */}
-      <div className="-mx-4 -mb-4 md:-mx-6 md:-mb-6 lg:-mx-8 lg:-mb-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-3 pb-24 md:pb-10 bg-slate-50 min-h-[calc(100vh-8rem)]">
+      <div className="no-print -mx-4 -mb-4 md:-mx-6 md:-mb-6 lg:-mx-8 lg:-mb-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-3 pb-24 md:pb-10 bg-slate-50 min-h-[calc(100vh-8rem)]">
         <div className="max-w-3xl mx-auto space-y-3">
           {/* Compact Valid Count Breakdown per Category */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -667,23 +670,32 @@ export default function PortalKader3BPage() {
       </div>
 
       {/* Sticky Bottom Action Bar di HP */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 p-3 flex gap-2 z-30">
+      <div className="no-print md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 p-3 flex gap-2 z-30">
         <button
           type="button"
           onClick={() => setShowDownloadModal(true)}
-          className="flex-1 h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+          className="flex-1 h-11 px-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
         >
-          <Download size={16} className="text-emerald-600 shrink-0" />
-          <span>Download Excel</span>
+          <Download size={15} className="text-emerald-600 shrink-0" />
+          <span className="truncate">Excel</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowPdfPreviewModal(true)}
+          className="flex-1 h-11 px-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <FileText size={15} className="text-rose-600 shrink-0" />
+          <span className="truncate">PDF</span>
         </button>
 
         <button
           type="button"
           onClick={handleOpenAddModal}
-          className="flex-1 h-11 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+          className="flex-[1.3] h-11 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
         >
           <Plus size={16} className="shrink-0" />
-          <span>Tambah Data</span>
+          <span className="truncate">Tambah Data</span>
         </button>
       </div>
 
@@ -709,6 +721,15 @@ export default function PortalKader3BPage() {
         allValidCount={allValidItemsForExport.length}
         onDownloadSingle={handleExportSingleCategory}
         onDownloadAll={handleExportAll3B}
+      />
+
+      {/* Printable A4 Lampiran PDF Preview & Direct Export Modal */}
+      <KaderPdfPreviewModal
+        isOpen={showPdfPreviewModal}
+        onClose={() => setShowPdfPreviewModal(false)}
+        posyanduName={selectedPosyandu}
+        activeTab={activeTab}
+        bySubKat={validationSummary.bySubKat}
       />
 
       {/* Admin PIN Modal (PIN: 1922) */}
