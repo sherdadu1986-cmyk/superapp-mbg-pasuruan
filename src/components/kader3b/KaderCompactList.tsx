@@ -94,6 +94,11 @@ const CompactRowCard = React.memo(function CompactRowCard({
                 {SUB_KAT_SHORT[subKat]}
               </span>
             )}
+            {row.status_master === 'synced' && (
+              <span className="px-1.5 py-0.2 rounded bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-semibold">
+                ✓ Masuk Master
+              </span>
+            )}
           </div>
 
           {!isValid && (

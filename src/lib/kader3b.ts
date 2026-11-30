@@ -28,6 +28,8 @@ export interface KaderDraftRow {
   nama_ibu: string
   type_identity_ibu: string
   identity_code_ibu: string
+  status_master?: 'draft' | 'synced'
+  master_synced_at?: string | null
 }
 
 export type KaderThreeBuckets = Record<KaderSubKategoriKey, KaderDraftRow[]>

@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import { MapPin, Upload, Download, Lock, LockOpen, FileText } from 'lucide-react'
+import { MapPin, Upload, Download, Lock, LockOpen, FileText, Cloud, Loader2 } from 'lucide-react'
 import { OFFICIAL_POSYANDU_OPTIONS, type KaderTabKey } from '@/lib/kader3b'
 
 export interface StickyTabCounts {
@@ -19,6 +19,7 @@ interface KaderStickyTopBarProps {
   isAdminUnlocked: boolean
   onLockAdmin: () => void
   isImportingExcel: boolean
+  isSyncingCloud?: boolean
   onTriggerImport: () => void
   onOpenDownload: () => void
   onOpenPdfPreview: () => void
@@ -45,6 +46,7 @@ export default function KaderStickyTopBar({
   isAdminUnlocked,
   onLockAdmin,
   isImportingExcel,
+  isSyncingCloud = false,
   onTriggerImport,
   onOpenDownload,
   onOpenPdfPreview,
@@ -77,11 +79,21 @@ export default function KaderStickyTopBar({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {lastSavedText && (
-            <span className="hidden lg:inline-block text-[11px] text-slate-400 mr-1">
-              {lastSavedText}
+          <span
+            title={lastSavedText || 'Tersimpan di Cloud • Bisa diakses semua kader'}
+            className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-medium mr-0.5"
+          >
+            {isSyncingCloud ? (
+              <Loader2 size={11} className="animate-spin shrink-0" />
+            ) : (
+              <Cloud size={11} className="shrink-0" />
+            )}
+            <span>
+              {isSyncingCloud
+                ? 'Menyinkronkan ke Cloud...'
+                : 'Tersimpan di Cloud • Bisa diakses semua kader'}
             </span>
-          )}
+          </span>
 
           {isAdminUnlocked && (
             <button
@@ -131,47 +143,61 @@ export default function KaderStickyTopBar({
         </div>
       </div>
 
-      {/* Baris 2: Horizontal Pill Tabs dalam 1 baris sejajar */}
-      <nav
-        aria-label="Sub-Kategori Sasaran 3B"
-        className="overflow-x-auto flex items-center gap-1.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {PILL_TABS.map((tab) => {
-          const isActive = activeTab === tab.key
-          const isAllTab = tab.key === 'ALL_3B'
-          const count = tabCounts[tab.countKey]
+      {/* Baris 2: Horizontal Pill Tabs + Compact Cloud Status Indicator */}
+      <div className="flex items-center justify-between gap-2">
+        <nav
+          aria-label="Sub-Kategori Sasaran 3B"
+          className="overflow-x-auto flex items-center gap-1.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {PILL_TABS.map((tab) => {
+            const isActive = activeTab === tab.key
+            const isAllTab = tab.key === 'ALL_3B'
+            const count = tabCounts[tab.countKey]
 
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => onSelectTab(tab.key)}
-              className={`shrink-0 h-8 px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
-                isActive
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-              }`}
-            >
-              {isAllTab && (
-                <Lock
-                  size={12}
-                  className={isActive ? 'text-amber-300' : 'text-slate-500'}
-                />
-              )}
-              <span>{tab.label}</span>
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[11px] font-semibold tabular-nums ${
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => onSelectTab(tab.key)}
+                className={`shrink-0 h-8 px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                   isActive
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-200/80 text-slate-700'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
                 }`}
               >
-                {count}
-              </span>
-            </button>
-          )
-        })}
-      </nav>
+                {isAllTab && (
+                  <Lock
+                    size={12}
+                    className={isActive ? 'text-amber-300' : 'text-slate-500'}
+                  />
+                )}
+                <span>{tab.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[11px] font-semibold tabular-nums ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-200/80 text-slate-700'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+        </nav>
+
+        <span className="xl:hidden shrink-0 inline-flex items-center gap-1 text-[10.5px] font-medium text-emerald-700">
+          {isSyncingCloud ? (
+            <Loader2 size={11} className="animate-spin" />
+          ) : (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          )}
+          <span className="hidden sm:inline">
+            {isSyncingCloud ? 'Sinkronisasi...' : 'Tersimpan di Cloud • Bisa diakses semua kader'}
+          </span>
+          <span className="sm:hidden">{isSyncingCloud ? 'Sync...' : 'Cloud'}</span>
+        </span>
+      </div>
     </header>
   )
 }

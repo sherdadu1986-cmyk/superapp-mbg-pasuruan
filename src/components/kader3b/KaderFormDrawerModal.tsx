@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useMemo } from 'react'
-import { X, Check, AlertCircle } from 'lucide-react'
+import { X, Check, AlertCircle, Loader2 } from 'lucide-react'
 import {
   IDENTITY_TYPE_OPTIONS,
   ALL_SUB_KATEGORI_KEYS,
@@ -25,7 +25,7 @@ interface KaderFormDrawerModalProps {
     savedRow: KaderDraftRow,
     targetSubKat: KaderSubKategoriKey,
     originalSubKat: KaderSubKategoriKey
-  ) => void
+  ) => Promise<void> | void
 }
 
 const SUB_KAT_LABEL: Record<KaderSubKategoriKey, string> = {
@@ -54,11 +54,13 @@ export default function KaderFormDrawerModal({
   const [formRow, setFormRow] = useState<KaderDraftRow>(() =>
     createEmptyKaderRow(initialSubKat)
   )
+  const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     if (!isOpen) return
     setFormSubKat(initialSubKat)
     setFormRow(initialRow ? { ...initialRow } : createEmptyKaderRow(initialSubKat))
+    setIsSaving(false)
   }, [isOpen, initialRow, initialSubKat])
 
   // Check duplicate NIK in real time against all other rows in the Posyandu buckets
@@ -103,8 +105,9 @@ export default function KaderFormDrawerModal({
     setFormRow((prev) => convertRowSubKategori(prev, nextSubKat))
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSaving) return
     const normalized: KaderDraftRow = {
       ...formRow,
       nama_lengkap: String(formRow.nama_lengkap || '').toUpperCase().trim(),
@@ -114,7 +117,12 @@ export default function KaderFormDrawerModal({
       nama_ibu: String(formRow.nama_ibu || '').toUpperCase().trim(),
       identity_code_ibu: String(formRow.identity_code_ibu || '').trim()
     }
-    onSave(normalized, formSubKat, initialSubKat)
+    setIsSaving(true)
+    try {
+      await onSave(normalized, formSubKat, initialSubKat)
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const renderFieldError = (msgs?: string[]) => {
@@ -539,16 +547,19 @@ export default function KaderFormDrawerModal({
           <div className="px-4 py-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0">
             <button
               type="button"
+              disabled={isSaving}
               onClick={onClose}
-              className="h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer"
+              className="h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="flex-1 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-xs transition cursor-pointer"
+              disabled={isSaving}
+              className="flex-1 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-semibold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
-              Simpan Data
+              {isSaving && <Loader2 size={15} className="animate-spin" />}
+              <span>{isSaving ? 'Menyimpan ke Cloud...' : 'Simpan Data'}</span>
             </button>
           </div>
         </form>

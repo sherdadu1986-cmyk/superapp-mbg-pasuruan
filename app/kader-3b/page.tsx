@@ -1,8 +1,19 @@
 'use client'
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Plus, Download, Trash2, Users, FileText } from 'lucide-react'
+import {
+  Plus,
+  Download,
+  Trash2,
+  Users,
+  FileText,
+  UploadCloud,
+  AlertTriangle,
+  Loader2,
+  ShieldCheck
+} from 'lucide-react'
 import { showToast } from '@/components/toast'
+import { supabase } from '@/lib/supabase'
 import KaderStickyTopBar, {
   type StickyTabCounts
 } from '@/components/kader3b/KaderStickyTopBar'
@@ -11,49 +22,34 @@ import KaderFormDrawerModal from '@/components/kader3b/KaderFormDrawerModal'
 import DownloadExcelModal from '@/components/kader3b/DownloadExcelModal'
 import KaderPdfPreviewModal from '@/components/kader3b/KaderPdfPreviewModal'
 import AdminPinModal from '@/components/kader3b/AdminPinModal'
+import AdminPushMasterModal from '@/components/kader3b/AdminPushMasterModal'
 import {
-  ALL_SUB_KATEGORI_KEYS,
   OFFICIAL_POSYANDU_OPTIONS,
   type KaderSubKategoriKey,
   type KaderTabKey,
   type KaderDraftRow,
   type KaderThreeBuckets,
   type ValidatedKaderRow,
-  getDraftStorageKey,
-  convertRowSubKategori,
   validateAll3BBuckets,
   parseRawKaderExcelFile,
   exportKaderExcelSiapMaster
 } from '@/lib/kader3b'
+import {
+  KADER_STAGING_TABLE,
+  createEmptyKaderBuckets,
+  fetchKaderStagingByPosyandu,
+  insertKaderStagingRow,
+  bulkInsertKaderStagingRows,
+  updateKaderStagingRow,
+  deleteKaderStagingRow,
+  clearKaderStagingByTab,
+  markKaderStagingSyncedToMaster,
+  pushValidKaderRowsToMaster
+} from '@/lib/kader3bSupabase'
 
 export const dynamic = 'force-dynamic'
 
-const ACTIVE_PREFS_KEY = 'sppg_kader3b_last_selection_v2'
 const ADMIN_SESSION_KEY = 'sppg_kader3b_admin_unlocked_v1'
-
-function isAllowedPosyandu(name: string): boolean {
-  return (OFFICIAL_POSYANDU_OPTIONS as readonly string[]).includes(name)
-}
-
-function createEmptyBuckets(): KaderThreeBuckets {
-  return {
-    'POS - Ibu Hamil': [],
-    'POS - Ibu Menyusui': [],
-    'POS - Balita': []
-  }
-}
-
-function flushBucketsToStorage(posyandu: string, buckets: KaderThreeBuckets) {
-  if (typeof window === 'undefined' || !posyandu) return
-  for (const subKat of ALL_SUB_KATEGORI_KEYS) {
-    try {
-      const key = getDraftStorageKey(posyandu, subKat)
-      localStorage.setItem(key, JSON.stringify(buckets[subKat] || []))
-    } catch (err) {
-      console.warn('Gagal simpan draft localStorage:', err)
-    }
-  }
-}
 
 export default function PortalKader3BPage() {
   // ─── Navigation & Admin PIN State ────────────────────────
@@ -62,14 +58,18 @@ export default function PortalKader3BPage() {
   const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false)
   const [showPinModal, setShowPinModal] = useState<boolean>(false)
 
-  // ─── Single Source of Truth: 3 Buckets per Posyandu ──────
-  const [buckets, setBuckets] = useState<KaderThreeBuckets>(createEmptyBuckets)
-  const [hasLoadedDraft, setHasLoadedDraft] = useState<boolean>(false)
-  const [lastSavedText, setLastSavedText] = useState<string>('')
+  // ─── Cloud Staging State (`kader_3b_staging` Supabase) ──
+  const [buckets, setBuckets] = useState<KaderThreeBuckets>(createEmptyKaderBuckets)
+  const [isLoadingCloud, setIsLoadingCloud] = useState<boolean>(true)
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false)
+  const [cloudError, setCloudError] = useState<string>('')
+  const [lastSavedText, setLastSavedText] = useState<string>(
+    'Tersimpan di Cloud • Bisa diakses semua kader'
+  )
   const [rowFilter, setRowFilter] = useState<'all' | 'valid' | 'invalid'>('all')
   const [isImportingExcel, setIsImportingExcel] = useState<boolean>(false)
 
-  // ─── Focused Drawer / Modal Form & Download Picker ───────
+  // ─── Modals ──────────────────────────────────────────────
   const [formModalState, setFormModalState] = useState<{
     isOpen: boolean
     mode: 'add' | 'edit'
@@ -83,119 +83,85 @@ export default function PortalKader3BPage() {
   })
   const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false)
   const [showPdfPreviewModal, setShowPdfPreviewModal] = useState<boolean>(false)
+  const [showPushMasterModal, setShowPushMasterModal] = useState<boolean>(false)
 
   const excelInputRef = useRef<HTMLInputElement>(null)
-  const draftSnapshotRef = useRef<{
-    posyandu: string
-    buckets: KaderThreeBuckets
-    loaded: boolean
-  }>({
-    posyandu: '',
-    buckets: createEmptyBuckets(),
-    loaded: false
-  })
 
-  // ─── 1. Restore Preferences & Admin Session on Mount ─────
+  // Restore Admin session unlock (PIN 1922) per browser tab
   useEffect(() => {
     try {
-      const adminSession = sessionStorage.getItem(ADMIN_SESSION_KEY)
-      const unlocked = adminSession === 'true'
+      const unlocked = sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true'
       setIsAdminUnlocked(unlocked)
-
-      const raw = localStorage.getItem(ACTIVE_PREFS_KEY)
-      if (!raw) return
-      const parsed = JSON.parse(raw)
-      if (parsed?.posyandu && isAllowedPosyandu(String(parsed.posyandu))) {
-        setSelectedPosyandu(String(parsed.posyandu))
-      }
-      if (
-        parsed?.subKat === 'POS - Ibu Hamil' ||
-        parsed?.subKat === 'POS - Ibu Menyusui' ||
-        parsed?.subKat === 'POS - Balita' ||
-        (parsed?.subKat === 'ALL_3B' && unlocked)
-      ) {
-        setActiveTab(parsed.subKat)
-      }
     } catch {}
   }, [])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    try {
-      localStorage.setItem(
-        ACTIVE_PREFS_KEY,
-        JSON.stringify({ posyandu: selectedPosyandu, subKat: activeTab })
-      )
-    } catch {}
-  }, [selectedPosyandu, activeTab])
+  // Fetch staging rows directly from Supabase `kader_3b_staging`
+  const loadPosyanduStaging = useCallback(
+    async (posyandu: string, opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setIsLoadingCloud(true)
+      } else {
+        setIsSyncingCloud(true)
+      }
 
-  // ─── 2. Load All 3 Buckets From localStorage on Posyandu Change
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    setHasLoadedDraft(false)
-
-    const loaded: KaderThreeBuckets = createEmptyBuckets()
-    let hasAnyExistingKey = false
-
-    for (const subKat of ALL_SUB_KATEGORI_KEYS) {
       try {
-        const raw = localStorage.getItem(getDraftStorageKey(selectedPosyandu, subKat))
-        if (raw !== null) {
-          hasAnyExistingKey = true
-          const parsed = JSON.parse(raw)
-          if (Array.isArray(parsed)) {
-            loaded[subKat] = parsed
+        const fetched = await fetchKaderStagingByPosyandu(posyandu)
+        setBuckets(fetched)
+        setCloudError('')
+        setLastSavedText('Tersimpan di Cloud • Bisa diakses semua kader')
+      } catch (err: any) {
+        console.error('Supabase fetch kader_3b_staging error:', err)
+        const msg = String(err?.message || '')
+        if (
+          msg.toLowerCase().includes('does not exist') ||
+          msg.toLowerCase().includes('schema cache') ||
+          err?.code === '42P01' ||
+          err?.code === 'PGRST205'
+        ) {
+          setCloudError(
+            'Tabel Supabase `kader_3b_staging` belum dibuat. Jalankan SQL migration `supabase/migration_kader_3b_staging.sql` di SQL Editor Supabase.'
+          )
+        } else {
+          setCloudError(msg || 'Gagal memuat data dari Supabase Cloud.')
+        }
+        setBuckets(createEmptyKaderBuckets())
+      } finally {
+        setIsLoadingCloud(false)
+        setIsSyncingCloud(false)
+      }
+    },
+    []
+  )
+
+  // Initial load + Supabase Realtime subscription per Posyandu
+  useEffect(() => {
+    loadPosyanduStaging(selectedPosyandu)
+
+    const channel = supabase
+      .channel(`kader-3b-staging-${selectedPosyandu.replace(/[^a-zA-Z0-9]/g, '_')}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: KADER_STAGING_TABLE
+        },
+        (payload: any) => {
+          const changedPosyandu =
+            payload?.new?.posyandu || payload?.old?.posyandu || ''
+          if (!changedPosyandu || changedPosyandu === selectedPosyandu) {
+            loadPosyanduStaging(selectedPosyandu, { silent: true })
           }
         }
-      } catch {}
-    }
+      )
+      .subscribe()
 
-    draftSnapshotRef.current = {
-      posyandu: selectedPosyandu,
-      buckets: loaded,
-      loaded: true
-    }
-    setBuckets(loaded)
-    setHasLoadedDraft(true)
-    setLastSavedText(hasAnyExistingKey ? 'Draft dimuat' : 'Siap diisi')
-  }, [selectedPosyandu])
-
-  // ─── 3. Debounced Auto-Save All 3 Buckets (450ms) + Flush
-  useEffect(() => {
-    if (!hasLoadedDraft || typeof window === 'undefined') return
-    draftSnapshotRef.current = {
-      posyandu: selectedPosyandu,
-      buckets,
-      loaded: true
-    }
-
-    const timer = setTimeout(() => {
-      flushBucketsToStorage(selectedPosyandu, buckets)
-      const nowJam = new Date().toLocaleTimeString('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-      setLastSavedText(`Tersimpan ${nowJam}`)
-    }, 450)
-
-    return () => clearTimeout(timer)
-  }, [buckets, hasLoadedDraft, selectedPosyandu])
-
-  useEffect(() => {
-    const flushNow = () => {
-      const snap = draftSnapshotRef.current
-      if (!snap.loaded || !snap.posyandu) return
-      flushBucketsToStorage(snap.posyandu, snap.buckets)
-    }
-    window.addEventListener('pagehide', flushNow)
     return () => {
-      window.removeEventListener('pagehide', flushNow)
-      flushNow()
+      supabase.removeChannel(channel)
     }
-  }, [])
+  }, [selectedPosyandu, loadPosyanduStaging])
 
-  // ─── 4. Unified Cross-Category Validation via useMemo ────
+  // ─── Unified Cross-Category Validation via useMemo (A–Z) ─
   const validationSummary = useMemo(() => validateAll3BBuckets(buckets), [buckets])
 
   const validStats = useMemo(() => {
@@ -261,11 +227,8 @@ export default function PortalKader3BPage() {
 
   // ─── Navigation & Admin PIN Handlers ─────────────────────
   const handleChangePosyandu = useCallback((nextPosyandu: string) => {
-    const snap = draftSnapshotRef.current
-    if (snap.loaded && snap.posyandu) {
-      flushBucketsToStorage(snap.posyandu, snap.buckets)
-    }
     setSelectedPosyandu(nextPosyandu)
+    setRowFilter('all')
   }, [])
 
   const handleSelectTab = useCallback(
@@ -303,7 +266,7 @@ export default function PortalKader3BPage() {
     showToast('Mode Admin dikunci kembali.', 'success')
   }, [activeTab])
 
-  // ─── Modal Form Add / Edit / Save / Delete Handlers ──────
+  // ─── Cloud CRUD Handlers (Supabase `kader_3b_staging`) ───
   const handleOpenAddModal = useCallback(() => {
     const defaultSubKat: KaderSubKategoriKey =
       activeTab === 'ALL_3B' ? 'POS - Balita' : activeTab
@@ -325,83 +288,88 @@ export default function PortalKader3BPage() {
   }, [])
 
   const handleSaveFromModal = useCallback(
-    (
+    async (
       savedRow: KaderDraftRow,
-      targetSubKat: KaderSubKategoriKey,
-      originalSubKat: KaderSubKategoriKey
+      targetSubKat: KaderSubKategoriKey
     ) => {
-      setBuckets((prev) => {
+      setIsSyncingCloud(true)
+      try {
         if (formModalState.mode === 'add') {
-          return {
-            ...prev,
-            [targetSubKat]: [...(prev[targetSubKat] || []), savedRow]
-          }
+          await insertKaderStagingRow(selectedPosyandu, targetSubKat, savedRow)
+        } else {
+          await updateKaderStagingRow(selectedPosyandu, targetSubKat, savedRow)
         }
-
-        // Edit mode: same bucket vs moved across buckets in ALL_3B mode
-        if (targetSubKat === originalSubKat) {
-          return {
-            ...prev,
-            [targetSubKat]: (prev[targetSubKat] || []).map((r) =>
-              r.id === savedRow.id ? savedRow : r
-            )
-          }
-        }
-
-        const converted = convertRowSubKategori(savedRow, targetSubKat)
-        return {
-          ...prev,
-          [originalSubKat]: (prev[originalSubKat] || []).filter(
-            (r) => r.id !== savedRow.id
-          ),
-          [targetSubKat]: [...(prev[targetSubKat] || []), converted]
-        }
-      })
-
-      setFormModalState((prev) => ({ ...prev, isOpen: false }))
-      showToast('Data berhasil disimpan.', 'success')
+        await loadPosyanduStaging(selectedPosyandu, { silent: true })
+        setFormModalState((prev) => ({ ...prev, isOpen: false }))
+        showToast('Data tersimpan di Cloud Supabase.', 'success')
+      } catch (err: any) {
+        console.error('Supabase save kader_3b_staging error:', err)
+        showToast({
+          type: 'error',
+          title: 'Gagal Simpan ke Cloud',
+          message: err?.message || 'Periksa koneksi internet atau skema tabel Supabase.'
+        })
+      } finally {
+        setIsSyncingCloud(false)
+      }
     },
-    [formModalState.mode]
+    [formModalState.mode, selectedPosyandu, loadPosyanduStaging]
   )
 
   const handleDeleteItem = useCallback(
-    (subKat: KaderSubKategoriKey, rowId: string) => {
-      setBuckets((prev) => ({
-        ...prev,
-        [subKat]: (prev[subKat] || []).filter((r) => r.id !== rowId)
-      }))
-      showToast('Data dihapus.', 'success')
+    async (_subKat: KaderSubKategoriKey, rowId: string) => {
+      setIsSyncingCloud(true)
+      try {
+        await deleteKaderStagingRow(rowId)
+        await loadPosyanduStaging(selectedPosyandu, { silent: true })
+        showToast('Data dihapus dari Cloud.', 'success')
+      } catch (err: any) {
+        console.error('Delete kader_3b_staging error:', err)
+        showToast({
+          type: 'error',
+          title: 'Gagal Menghapus Data',
+          message: err?.message || 'Coba ulangi beberapa saat lagi.'
+        })
+      } finally {
+        setIsSyncingCloud(false)
+      }
     },
-    []
+    [selectedPosyandu, loadPosyanduStaging]
   )
 
-  const handleClearDraft = () => {
+  const handleClearDraft = async () => {
     if (activeValidatedRows.length === 0) return
     const label =
       activeTab === 'ALL_3B'
         ? `SELURUH (${activeValidatedRows.length}) data 3B di ${selectedPosyandu}`
         : `${activeValidatedRows.length} data ${activeTab.replace('POS - ', '')} di ${selectedPosyandu}`
-    if (!confirm(`Hapus ${label}?`)) return
+    if (!confirm(`Hapus ${label} dari Cloud?`)) return
 
-    if (activeTab === 'ALL_3B') {
-      setBuckets(createEmptyBuckets())
-    } else {
-      setBuckets((prev) => ({
-        ...prev,
-        [activeTab]: []
-      }))
+    setIsSyncingCloud(true)
+    try {
+      await clearKaderStagingByTab(selectedPosyandu, activeTab)
+      await loadPosyanduStaging(selectedPosyandu, { silent: true })
+      setRowFilter('all')
+      showToast('Daftar berhasil dikosongkan dari Cloud.', 'success')
+    } catch (err: any) {
+      showToast({
+        type: 'error',
+        title: 'Gagal Mengosongkan Daftar',
+        message: err?.message || 'Terjadi kesalahan saat menghapus.'
+      })
+    } finally {
+      setIsSyncingCloud(false)
     }
-    setRowFilter('all')
-    showToast('Daftar berhasil dikosongkan.', 'success')
   }
 
-  // ─── Raw Kader Excel Import ──────────────────────────────
+  // ─── Raw Kader Excel Import -> Bulk Insert to Supabase ───
   const handleImportKaderExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
 
     setIsImportingExcel(true)
+    setIsSyncingCloud(true)
     try {
       const result = await parseRawKaderExcelFile(file, activeTab)
       if (result.totalCount === 0) {
@@ -413,44 +381,28 @@ export default function PortalKader3BPage() {
         return
       }
 
-      const nextBuckets: KaderThreeBuckets = {
-        'POS - Ibu Hamil': [...buckets['POS - Ibu Hamil']],
-        'POS - Ibu Menyusui': [...buckets['POS - Ibu Menyusui']],
-        'POS - Balita': [...buckets['POS - Balita']]
-      }
-
-      for (const subKat of ALL_SUB_KATEGORI_KEYS) {
-        const incoming = result.rowsBySubKat[subKat] || []
-        if (incoming.length === 0) continue
-        nextBuckets[subKat] = [...nextBuckets[subKat], ...incoming]
-      }
-
-      setBuckets(nextBuckets)
+      const insertedCount = await bulkInsertKaderStagingRows(
+        selectedPosyandu,
+        result.rowsBySubKat
+      )
+      await loadPosyanduStaging(selectedPosyandu, { silent: true })
       setRowFilter('all')
 
-      const revalidated = validateAll3BBuckets(nextBuckets)
-      const targetChecked =
-        activeTab === 'ALL_3B' ? revalidated.combined : revalidated.bySubKat[activeTab]
-      const inv = targetChecked.filter((r) => !r.validation.isValid).length
-      const val = targetChecked.length - inv
-
       showToast({
-        type: inv > 0 ? 'warning' : 'success',
-        title: `Impor ${result.totalCount} Data Selesai`,
-        message:
-          inv > 0
-            ? `${val} valid, ${inv} data perlu dicek.`
-            : `Seluruh ${val} data valid dan siap ekspor.`
+        type: 'success',
+        title: `Impor ${insertedCount} Data ke Cloud`,
+        message: `Seluruh data Excel tersimpan online di ${selectedPosyandu} dan dapat dicek semua kader.`
       })
     } catch (err: any) {
       console.error('Import Excel Kader error:', err)
       showToast({
         type: 'error',
-        title: 'Gagal Membaca Excel',
-        message: err?.message || 'Periksa format file .xlsx/.xls/.csv Anda.'
+        title: 'Gagal Impor Excel ke Cloud',
+        message: err?.message || 'Periksa format file Excel atau tabel Supabase Anda.'
       })
     } finally {
       setIsImportingExcel(false)
+      setIsSyncingCloud(false)
     }
   }
 
@@ -502,6 +454,29 @@ export default function PortalKader3BPage() {
     })
   }
 
+  // ─── Admin Bulk Push Valid Rows to Master KPM/BNBA ───────
+  const handleExecutePushMaster = async () => {
+    const result = await pushValidKaderRowsToMaster(
+      selectedPosyandu,
+      allValidItemsForExport
+    )
+    return result
+  }
+
+  const handleMarkStagingSynced = async (ids: string[]) => {
+    const res = await markKaderStagingSyncedToMaster(ids)
+    await loadPosyanduStaging(selectedPosyandu, { silent: true })
+    if (res.supported) {
+      showToast('Data staging ditandai sudah masuk Master.', 'success')
+    } else {
+      showToast({
+        type: 'warning',
+        title: 'Disimpan Sebagai Arsip',
+        message: 'Data sudah masuk Master. Jalankan SQL migration terbaru bila ingin menyimpan badge status_master.'
+      })
+    }
+  }
+
   const isAll3BMode = activeTab === 'ALL_3B'
   const singleValidCount = isAll3BMode ? 0 : validRows.length
 
@@ -525,6 +500,7 @@ export default function PortalKader3BPage() {
         isAdminUnlocked={isAdminUnlocked}
         onLockAdmin={handleLockAdmin}
         isImportingExcel={isImportingExcel}
+        isSyncingCloud={isSyncingCloud || isLoadingCloud}
         onTriggerImport={() => excelInputRef.current?.click()}
         onOpenDownload={() => setShowDownloadModal(true)}
         onOpenPdfPreview={() => setShowPdfPreviewModal(true)}
@@ -535,6 +511,58 @@ export default function PortalKader3BPage() {
       {/* Main Content Body on Clean Slate-50 */}
       <div className="no-print -mx-4 -mb-4 md:-mx-6 md:-mb-6 lg:-mx-8 lg:-mb-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-3 pb-24 md:pb-10 bg-slate-50 min-h-[calc(100vh-8rem)]">
         <div className="max-w-3xl mx-auto space-y-3">
+          {/* Cloud Table Migration Alert if table is missing */}
+          {cloudError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-rose-800">
+              <AlertTriangle size={16} className="shrink-0 mt-0.5 text-rose-600" />
+              <div className="space-y-0.5">
+                <p className="font-bold">Koneksi Staging Cloud Perlu Disiapkan</p>
+                <p className="text-[11px] leading-relaxed">{cloudError}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Admin Mode Action Bar: Bulk Push Valid Data to Master + Download Excel Siap Master */}
+          {isAll3BMode && isAdminUnlocked && (
+            <div className="rounded-xl border border-emerald-200 bg-white p-3 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck size={16} className="text-emerald-600 shrink-0" />
+                  <p className="text-xs font-bold text-slate-900 truncate">
+                    Panel Admin 3B Semua · {selectedPosyandu}
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold text-emerald-700 shrink-0 tabular-nums">
+                  {validStats.allValid} siap Master
+                </span>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPushMasterModal(true)}
+                  disabled={allValidItemsForExport.length === 0 || isLoadingCloud}
+                  className="flex-1 h-10 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <UploadCloud size={15} className="shrink-0" />
+                  <span className="truncate">
+                    Upload {allValidItemsForExport.length} Data Valid ke Kelompok Penerima Manfaat
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportAll3B}
+                  disabled={allValidItemsForExport.length === 0}
+                  className="h-10 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed shrink-0"
+                >
+                  <Download size={14} className="text-emerald-600 shrink-0" />
+                  <span>Download Excel Siap Master</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Compact Valid Count Breakdown per Category */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-1.5">
@@ -629,8 +657,15 @@ export default function PortalKader3BPage() {
             </div>
           </div>
 
-          {/* Compact List or Minimalist Empty State */}
-          {filteredValidatedRows.length === 0 ? (
+          {/* Loading State, Empty State, or Compact List */}
+          {isLoadingCloud ? (
+            <div className="bg-white rounded-xl border border-slate-200 px-4 py-12 text-center space-y-2">
+              <Loader2 size={24} className="mx-auto text-blue-600 animate-spin" />
+              <p className="text-xs font-medium text-slate-500">
+                Memuat data Cloud {selectedPosyandu}...
+              </p>
+            </div>
+          ) : filteredValidatedRows.length === 0 ? (
             <div className="bg-white rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center space-y-3">
               <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                 <Users size={18} />
@@ -643,7 +678,7 @@ export default function PortalKader3BPage() {
                 </p>
                 <p className="text-xs text-slate-500">
                   {activeValidatedRows.length === 0
-                    ? 'Tekan "+ Tambah Data" untuk mengisi atau "Impor Excel".'
+                    ? 'Tekan "Tambah Data" untuk mengisi ke Cloud atau "Impor Excel".'
                     : 'Pilih filter "Semua" untuk melihat seluruh daftar.'}
                 </p>
               </div>
@@ -730,6 +765,22 @@ export default function PortalKader3BPage() {
         posyanduName={selectedPosyandu}
         activeTab={activeTab}
         bySubKat={validationSummary.bySubKat}
+      />
+
+      {/* Admin Bulk Push to Master Modal */}
+      <AdminPushMasterModal
+        isOpen={showPushMasterModal}
+        onClose={() => setShowPushMasterModal(false)}
+        posyanduName={selectedPosyandu}
+        counts={{
+          bumilValid: validStats.bumilValid,
+          busuiValid: validStats.busuiValid,
+          balitaValid: validStats.balitaValid,
+          totalValid: validStats.allValid,
+          totalInvalid: validStats.allTotal - validStats.allValid
+        }}
+        onExecuteUpload={handleExecutePushMaster}
+        onMarkSynced={handleMarkStagingSynced}
       />
 
       {/* Admin PIN Modal (PIN: 1922) */}
