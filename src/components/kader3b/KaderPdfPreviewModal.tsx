@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Printer, Download, FileText } from 'lucide-react'
 import { showToast } from '@/components/toast'
 import type {
@@ -39,11 +40,25 @@ export default function KaderPdfPreviewModal({
   const [scope, setScope] = useState<PdfPrintScope>(
     activeTab === 'ALL_3B' ? 'all' : 'single'
   )
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     if (!isOpen) return
     setScope(activeTab === 'ALL_3B' ? 'all' : 'single')
   }, [isOpen, activeTab])
+
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [isOpen])
 
   const printDateText = formatPrintDateIndonesia()
 
@@ -52,7 +67,7 @@ export default function KaderPdfPreviewModal({
     return buildLampiranPdfSections(bySubKat, scope, activeTab)
   }, [isOpen, bySubKat, scope, activeTab])
 
-  if (!isOpen) return null
+  if (!isOpen || !mounted || typeof document === 'undefined') return null
 
   const totalRows = sections.reduce((acc, s) => acc + s.rows.length, 0)
   const totalValid = sections.reduce((acc, s) => acc + s.validCount, 0)
@@ -68,7 +83,7 @@ export default function KaderPdfPreviewModal({
     showToast({
       type: 'success',
       title: 'PDF Lampiran Diunduh',
-      message: `${totalRows} data dicetak ke ${filename}.`
+      message: `${totalRows} data diekspor ke ${filename}.`
     })
   }
 
@@ -76,92 +91,124 @@ export default function KaderPdfPreviewModal({
     window.print()
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-60 bg-slate-900/60 backdrop-blur-xs flex flex-col overflow-hidden print:static print:inset-auto print:bg-white print:block print:overflow-visible"
+      className="kader-pdf-portal-root fixed inset-0 z-[9999] overflow-y-auto bg-slate-900/75 backdrop-blur-xs print:static print:inset-auto print:bg-white print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-label="Pratinjau Dokumen PDF A4"
     >
-      {/* Modal Top Control Bar (hidden on print) */}
-      <div className="no-print bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileText size={18} className="text-rose-600 shrink-0" />
-          <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-              Pratinjau Dokumen PDF (A4)
-            </h2>
-            <p className="text-[11px] text-slate-500 truncate">
-              {posyanduName} · {totalRows} data ({totalValid} valid, {totalInvalid} perlu cek)
-            </p>
-          </div>
-        </div>
-
-        {/* Scope Selector + Print / Download Buttons */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {activeTab !== 'ALL_3B' && (
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setScope('single')}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                  scope === 'single'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {SHORT_TAB_LABEL[activeTab]} Saja
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope('all')}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
-                  scope === 'all'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Semua 3B (A–C)
-              </button>
+      {/* Sticky Toolbar Aksi Atas Modal */}
+      <div className="sticky top-0 z-50 no-print bg-slate-900/95 backdrop-blur-md border-b border-slate-700 text-white px-3 sm:px-5 py-3 shadow-lg">
+        <div className="max-w-[210mm] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
+                <FileText size={16} className="text-blue-400" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-bold text-white truncate">
+                  Pratinjau Cetak A4 · {posyanduName}
+                </h2>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {totalRows} data ({totalValid} valid, {totalInvalid} perlu cek)
+                </p>
+              </div>
             </div>
-          )}
 
-          <button
-            type="button"
-            onClick={handlePrintDirect}
-            className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <Printer size={14} className="text-slate-700" />
-            <span>Print Langsung</span>
-          </button>
+            {activeTab !== 'ALL_3B' && (
+              <div className="flex sm:hidden items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setScope('single')}
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer ${
+                    scope === 'single'
+                      ? 'bg-white text-slate-900'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {SHORT_TAB_LABEL[activeTab]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('all')}
+                  className={`px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer ${
+                    scope === 'all'
+                      ? 'bg-white text-slate-900'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  A–C
+                </button>
+              </div>
+            )}
+          </div>
 
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            className="h-9 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
-          >
-            <Download size={14} />
-            <span>Download PDF</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab !== 'ALL_3B' && (
+              <div className="hidden sm:flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setScope('single')}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
+                    scope === 'single'
+                      ? 'bg-white text-slate-900'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {SHORT_TAB_LABEL[activeTab]} Saja
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('all')}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition cursor-pointer ${
+                    scope === 'all'
+                      ? 'bg-white text-slate-900'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Semua 3B (A–C)
+                </button>
+              </div>
+            )}
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup pratinjau PDF"
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-          >
-            <X size={18} />
-          </button>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="flex-1 sm:flex-initial h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+            >
+              <Download size={14} className="shrink-0" />
+              <span>Download PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrintDirect}
+              className="flex-1 sm:flex-initial h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+            >
+              <Printer size={14} className="shrink-0" />
+              <span>Print Dokumen</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-9 px-3 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <X size={14} className="shrink-0" />
+              <span>Tutup Preview</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Scrollable A4 Paper Preview Area */}
-      <div className="flex-1 overflow-y-auto bg-slate-200/80 p-3 sm:p-6 print:p-0 print:bg-white print:overflow-visible">
+      <div className="py-4 sm:py-6 px-2.5 sm:px-6 print:p-0">
         <div className="space-y-6 print:space-y-0">
           {sections.map((section, secIdx) => (
             <div
               key={section.subKat}
-              className={`bg-white mx-auto w-full max-w-[210mm] min-h-[297mm] p-4 sm:p-8 shadow-md border border-slate-300 text-black print:shadow-none print:border-0 print:p-0 print:min-h-0 print:max-w-none ${
+              className={`bg-white mx-auto w-full max-w-[210mm] min-h-[297mm] p-4 sm:p-8 shadow-2xl border border-slate-300 text-black print:shadow-none print:border-0 print:p-0 print:min-h-0 print:max-w-none ${
                 secIdx > 0 ? 'print:break-before-page' : ''
               }`}
             >
@@ -275,6 +322,7 @@ export default function KaderPdfPreviewModal({
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

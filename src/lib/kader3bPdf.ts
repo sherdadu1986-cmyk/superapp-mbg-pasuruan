@@ -532,13 +532,13 @@ export function generateKaderLampiranPdf(options: {
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
 
-  let filename = `Lampiran_3B_${cleanPos}.pdf`
+  let filename = `Verifikasi_3B_${cleanPos}.pdf`
   if (scope === 'single' && sections.length === 1) {
     const cleanSub = sections[0].subKat
       .replace('POS - ', '')
       .replace(/[^a-zA-Z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
-    filename = `Lampiran_${cleanSub}_${cleanPos}.pdf`
+    filename = `Verifikasi_${cleanSub}_${cleanPos}.pdf`
   }
 
   doc.save(filename)

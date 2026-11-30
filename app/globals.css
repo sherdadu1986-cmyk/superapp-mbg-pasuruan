@@ -101,6 +101,18 @@ body {
     print-color-adjust: exact !important;
   }
 
+  /* Saat Pratinjau PDF Kader 3B terbuka, sembunyikan seluruh root aplikasi agar hanya A4 preview tercetak */
+  body:has(.kader-pdf-portal-root) > *:not(.kader-pdf-portal-root) {
+    display: none !important;
+  }
+
+  .kader-pdf-portal-root {
+    position: static !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+
   @page {
     size: A4 portrait;
     margin: 6mm 8mm 6mm 8mm !important;
