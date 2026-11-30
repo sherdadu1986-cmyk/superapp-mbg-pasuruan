@@ -196,14 +196,37 @@ export default function PortalKader3BPage() {
   // ─── 4. Unified Cross-Category Validation via useMemo ────
   const validationSummary = useMemo(() => validateAll3BBuckets(buckets), [buckets])
 
+  const validStats = useMemo(() => {
+    const bumil = validationSummary.bySubKat['POS - Ibu Hamil']
+    const busui = validationSummary.bySubKat['POS - Ibu Menyusui']
+    const balita = validationSummary.bySubKat['POS - Balita']
+    const all = validationSummary.combined
+
+    const bumilValid = bumil.filter((r) => r.validation.isValid).length
+    const busuiValid = busui.filter((r) => r.validation.isValid).length
+    const balitaValid = balita.filter((r) => r.validation.isValid).length
+    const allValid = all.filter((r) => r.validation.isValid).length
+
+    return {
+      bumilValid,
+      bumilTotal: bumil.length,
+      busuiValid,
+      busuiTotal: busui.length,
+      balitaValid,
+      balitaTotal: balita.length,
+      allValid,
+      allTotal: all.length
+    }
+  }, [validationSummary])
+
   const tabCounts = useMemo<StickyTabCounts>(
     () => ({
-      bumil: validationSummary.bySubKat['POS - Ibu Hamil'].length,
-      busui: validationSummary.bySubKat['POS - Ibu Menyusui'].length,
-      balita: validationSummary.bySubKat['POS - Balita'].length,
-      all: validationSummary.combined.length
+      bumil: validStats.bumilTotal,
+      busui: validStats.busuiTotal,
+      balita: validStats.balitaTotal,
+      all: validStats.allTotal
     }),
-    [validationSummary]
+    [validStats]
   )
 
   const activeValidatedRows = useMemo(() => {
@@ -509,6 +532,38 @@ export default function PortalKader3BPage() {
       {/* Main Content Body on Clean Slate-50 */}
       <div className="-mx-4 -mb-4 md:-mx-6 md:-mb-6 lg:-mx-8 lg:-mb-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-3 pb-24 md:pb-10 bg-slate-50 min-h-[calc(100vh-8rem)]">
         <div className="max-w-3xl mx-auto space-y-3">
+          {/* Compact Valid Count Breakdown per Category */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 font-medium">Bumil Valid</span>
+              <span className="text-xs font-semibold tabular-nums text-emerald-700">
+                {validStats.bumilValid}
+                <span className="text-slate-400 font-normal"> / {validStats.bumilTotal}</span>
+              </span>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 font-medium">Busui Valid</span>
+              <span className="text-xs font-semibold tabular-nums text-emerald-700">
+                {validStats.busuiValid}
+                <span className="text-slate-400 font-normal"> / {validStats.busuiTotal}</span>
+              </span>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 font-medium">Balita Valid</span>
+              <span className="text-xs font-semibold tabular-nums text-emerald-700">
+                {validStats.balitaValid}
+                <span className="text-slate-400 font-normal"> / {validStats.balitaTotal}</span>
+              </span>
+            </div>
+            <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-1.5">
+              <span className="text-[11px] text-emerald-800 font-semibold">Total Valid</span>
+              <span className="text-xs font-bold tabular-nums text-emerald-700">
+                {validStats.allValid}
+                <span className="text-emerald-600/70 font-normal"> / {validStats.allTotal}</span>
+              </span>
+            </div>
+          </div>
+
           {/* Compact Filter Strip & Desktop Add Button */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 flex-1 sm:flex-initial">

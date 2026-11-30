@@ -231,7 +231,21 @@ export function validateKaderRows(
 }
 
 /**
+ * Sort Kader 3B rows alphabetically A–Z by `nama_lengkap` (`localeCompare('id', { sensitivity: 'base' })`).
+ * Blank/unnamed rows are placed cleanly at the bottom.
+ */
+export function compareKaderByNamaAZ(a: KaderDraftRow, b: KaderDraftRow): number {
+  const aName = String(a?.nama_lengkap || '').trim()
+  const bName = String(b?.nama_lengkap || '').trim()
+  if (!aName && !bName) return 0
+  if (!aName) return 1
+  if (!bName) return -1
+  return aName.localeCompare(bName, 'id', { sensitivity: 'base' })
+}
+
+/**
  * Combined cross-category validation across Ibu Hamil + Ibu Menyusui + Balita buckets.
+ * Sorts entries alphabetically A–Z by nama_lengkap and assigns sequential #1..N numbers.
  * Catches duplicate NIK both within a category and across categories.
  */
 export function validateAll3BBuckets(
@@ -251,36 +265,45 @@ export function validateAll3BBuckets(
   }
   const combined: ValidatedKaderRow[] = []
 
-  let runningRowNumber = 0
+  const allEntries: Array<{ row: KaderDraftRow; subKat: KaderSubKategoriKey }> = []
   for (const subKat of ALL_SUB_KATEGORI_KEYS) {
-    const bucketRows = buckets[subKat] || []
-    for (const row of bucketRows) {
-      runningRowNumber += 1
-      const rawNik = String(row.identity_code || '').trim()
-      let dupRow: number | null = null
-      if (/^\d{16}$/.test(rawNik)) {
-        if (seenNiks.has(rawNik)) {
-          dupRow = seenNiks.get(rawNik)!
-        } else {
-          seenNiks.set(rawNik, runningRowNumber)
-        }
-      }
-
-      const cacheKey = `${dayKey}|ALL|${subKat}|${runningRowNumber}|${dupRow ?? 'ok'}`
-      let byKey = rowValidationWeakCache.get(row)
-      let computed: ValidatedKaderRow | undefined = byKey?.get(cacheKey)
-      if (!computed) {
-        computed = validateSingleKaderRow(row, runningRowNumber, subKat, dupRow, refDate)
-        if (!byKey) {
-          byKey = new Map<string, ValidatedKaderRow>()
-          rowValidationWeakCache.set(row, byKey)
-        }
-        byKey.set(cacheKey, computed)
-      }
-
-      bySubKat[subKat].push(computed)
-      combined.push(computed)
+    for (const row of buckets[subKat] || []) {
+      allEntries.push({ row, subKat })
     }
+  }
+  allEntries.sort((a, b) => compareKaderByNamaAZ(a.row, b.row))
+
+  let runningRowNumber = 0
+  for (const { row, subKat } of allEntries) {
+    runningRowNumber += 1
+    const rawNik = String(row.identity_code || '').trim()
+    let dupRow: number | null = null
+    if (/^\d{16}$/.test(rawNik)) {
+      if (seenNiks.has(rawNik)) {
+        dupRow = seenNiks.get(rawNik)!
+      } else {
+        seenNiks.set(rawNik, runningRowNumber)
+      }
+    }
+
+    const cacheKey = `${dayKey}|ALL|${subKat}|${runningRowNumber}|${dupRow ?? 'ok'}`
+    let byKey = rowValidationWeakCache.get(row)
+    let computed: ValidatedKaderRow | undefined = byKey?.get(cacheKey)
+    if (!computed) {
+      computed = validateSingleKaderRow(row, runningRowNumber, subKat, dupRow, refDate)
+      if (!byKey) {
+        byKey = new Map<string, ValidatedKaderRow>()
+        rowValidationWeakCache.set(row, byKey)
+      }
+      byKey.set(cacheKey, computed)
+    }
+
+    combined.push(computed)
+    const subIdx = bySubKat[subKat].length + 1
+    bySubKat[subKat].push({
+      ...computed,
+      rowNumber: subIdx
+    })
   }
 
   return { combined, bySubKat }
@@ -522,8 +545,9 @@ export function exportKaderExcelSiapMaster(
     subKat?: KaderSubKategoriKey
   }
 ): string {
+  const sortedItems = [...items].sort((a, b) => compareKaderByNamaAZ(a.row, b.row))
   const headerRow = [...MASTER_EXPORT_HEADERS]
-  const dataRows = items.map(({ row, subKat }) => {
+  const dataRows = sortedItems.map(({ row, subKat }) => {
     const isBumil = subKat === 'POS - Ibu Hamil'
     const isBusui = subKat === 'POS - Ibu Menyusui'
     const isBalita = subKat === 'POS - Balita'
