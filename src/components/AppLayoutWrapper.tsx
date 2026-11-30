@@ -19,6 +19,7 @@ import {
   PanelLeftOpen,
   Camera,
   ClipboardCheck,
+  ShieldCheck,
   WalletCards
 } from 'lucide-react'
 import KioskModeDisplay from '@/components/KioskModeDisplay'
@@ -32,6 +33,7 @@ interface MenuItem {
   name: string;
   icon: React.ReactNode;
   path?: string;
+  badge?: string;
   submenus?: SubMenuItem[];
   active?: boolean;
   disabled?: boolean;
@@ -173,6 +175,13 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
           icon: <ClipboardCheck size={18} className="text-teal-600" />,
           path: '/laporan-relawan',
           active: pathname === '/laporan-relawan' || pathname?.startsWith('/laporan-relawan/')
+        },
+        {
+          name: 'Portal Kader 3B',
+          icon: <ShieldCheck size={18} className="text-indigo-600" />,
+          path: '/kader-3b',
+          badge: 'Pra-Verifikasi',
+          active: pathname === '/kader-3b' || pathname?.startsWith('/kader-3b/')
         }
       ]
     },
@@ -299,7 +308,7 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
             : 'text-slate-700 hover:bg-white/60 hover:text-blue-600'
         }`}
       >
-        <div className={`flex items-center ${collapsedMode ? 'justify-center' : 'gap-3'}`}>
+        <div className={`flex items-center min-w-0 ${collapsedMode ? 'justify-center' : 'gap-3'}`}>
           <span className={`shrink-0 transition-transform duration-200 ${isExplicitActive ? 'text-blue-600 scale-110' : 'text-slate-500 group-hover:text-blue-600 group-hover:scale-105'}`}>
             {item.icon}
           </span>
@@ -307,6 +316,12 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
             <span className="truncate transition-opacity duration-300">{item.name}</span>
           )}
         </div>
+
+        {!collapsedMode && item.badge && (
+          <span className="shrink-0 ml-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-200 tracking-tight">
+            {item.badge}
+          </span>
+        )}
 
         {/* Floating Tooltip when Collapsed */}
         {collapsedMode && (
