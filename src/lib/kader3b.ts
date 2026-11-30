@@ -7,7 +7,6 @@ import {
 import {
   validateBnba3BFull,
   formatIsoDateToDDMMYYYY,
-  type Bnba3BFieldKey,
   type Bnba3BValidationResult
 } from './bnba3bValidator'
 
@@ -181,47 +180,11 @@ export function validateSingleKaderRow(
     { internalDuplicateRow, refDate }
   )
 
-  const fieldErrors: Partial<Record<Bnba3BFieldKey, string[]>> = {
-    ...baseValidation.fieldErrors
-  }
-
-  const nikInfo = baseValidation.nikInfo
-  if (nikInfo?.isFormatValid && nikInfo.extractedBirthIso && nikInfo.extractedGender) {
-    const birthMismatch = Boolean(row.tanggal_lahir && row.tanggal_lahir !== nikInfo.extractedBirthIso)
-    const genderMismatch = Boolean(
-      (row.gender === 'L' || row.gender === 'P') && row.gender !== nikInfo.extractedGender
-    )
-    if (birthMismatch || genderMismatch) {
-      const nikMismatchMsg = `NIK tidak cocok dengan Tgl Lahir / Gender (NIK terbaca: ${nikInfo.extractedBirthDisplay} - ${nikInfo.extractedGender})`
-      const prev = fieldErrors.identity_code || []
-      if (!prev.includes(nikMismatchMsg)) {
-        fieldErrors.identity_code = [...prev, nikMismatchMsg]
-      }
-    }
-  }
-
-  if (
-    subKat === 'POS - Ibu Menyusui' &&
-    baseValidation.anakNikInfo?.isFormatValid &&
-    baseValidation.anakNikInfo.extractedBirthIso &&
-    row.tanggal_lahir_anak &&
-    row.tanggal_lahir_anak !== baseValidation.anakNikInfo.extractedBirthIso
-  ) {
-    const childMismatch = `NIK Anak tidak cocok dengan Tgl Lahir Anak (${baseValidation.anakNikInfo.extractedBirthDisplay})`
-    const prevAnak = fieldErrors.identity_code_anak || []
-    if (!prevAnak.includes(childMismatch)) {
-      fieldErrors.identity_code_anak = [...prevAnak, childMismatch]
-    }
-  }
-
   return {
     row,
     rowNumber,
     subKat,
-    validation: {
-      ...baseValidation,
-      fieldErrors
-    }
+    validation: baseValidation
   }
 }
 

@@ -16,8 +16,6 @@ export interface NikValidationResult {
   isValid: boolean;
   message: string;
   idType?: IdType;
-  gender?: 'Laki-laki' | 'Perempuan';
-  birthDate?: string;
 }
 
 export interface DuplicateNikMatch {
@@ -95,28 +93,13 @@ export function auditIdentityNumber(idNumber: string): IdentityAuditResult {
       };
     }
 
-    let tgl = parseInt(clean.substring(6, 8), 10);
-    if (tgl > 40) tgl -= 40; // perempuan
-    const bln = parseInt(clean.substring(8, 10), 10);
-
-    if (tgl < 1 || tgl > 31 || bln < 1 || bln > 12) {
-      return {
-        idType: 'NIK',
-        status: 'INVALID_FORMAT',
-        badgeLabel: 'Tgl/Bln Salah',
-        badgeColor: 'red',
-        alasan: 'Struktur tanggal/bulan lahir NIK tidak valid',
-        rekomendasi: 'Verifikasi ulang tanggal lahir dan NIK pada Kartu Keluarga'
-      };
-    }
-
     return {
       idType: 'NIK',
       status: 'VALID',
       badgeLabel: 'NIK Valid',
       badgeColor: 'emerald',
-      alasan: 'Format 16 Digit Resmi Dukcapil',
-      rekomendasi: 'Format NIK 16 digit terverifikasi resmi Dukcapil'
+      alasan: 'Format 16 Digit Angka Valid',
+      rekomendasi: 'Format NIK 16 digit angka valid'
     };
   }
 
@@ -147,8 +130,6 @@ export function validateNikStructure(nik: string): NikValidationResult {
     };
   }
 
-  const cleanNik = nik.trim();
-
   if (audit.idType === 'NISN') {
     return {
       isValid: true,
@@ -157,22 +138,10 @@ export function validateNikStructure(nik: string): NikValidationResult {
     };
   }
 
-  let tgl = parseInt(cleanNik.substring(6, 8), 10);
-  const bln = parseInt(cleanNik.substring(8, 10), 10);
-  const thn = cleanNik.substring(10, 12);
-
-  let gender: 'Laki-laki' | 'Perempuan' = 'Laki-laki';
-  if (tgl > 40) {
-    gender = 'Perempuan';
-    tgl -= 40;
-  }
-
   return {
     isValid: true,
-    message: 'Format NIK Valid (16 Digit Dukcapil)',
-    idType: 'NIK',
-    gender,
-    birthDate: `${String(tgl).padStart(2, '0')}-${String(bln).padStart(2, '0')}-${thn}`
+    message: 'Format NIK Valid (16 Digit Angka)',
+    idType: 'NIK'
   };
 }
 

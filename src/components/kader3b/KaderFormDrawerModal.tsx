@@ -323,13 +323,6 @@ export default function KaderFormDrawerModal({
                   className={`${inputBaseClass(Boolean(fe.identity_code?.length))} font-mono`}
                 />
                 {renderFieldError(fe.identity_code)}
-                {!fe.identity_code?.length &&
-                  validation.nikInfo?.isFormatValid &&
-                  validation.nikInfo.extractedBirthDisplay && (
-                    <p className="text-[11px] text-emerald-700 pt-0.5">
-                      Terbaca NIK: {validation.nikInfo.extractedBirthDisplay} ({validation.nikInfo.extractedGender})
-                    </p>
-                  )}
               </div>
             </div>
 

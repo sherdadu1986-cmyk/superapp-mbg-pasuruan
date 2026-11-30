@@ -47,7 +47,6 @@ import {
   parse3BDateToIso
 } from '@/lib/bnba3b'
 import {
-  parseNikStructure3B,
   checkDuplicateNik3BLive,
   buildGlobalNikLookupMap,
   validateBnba3BFull,
@@ -588,22 +587,6 @@ function KelompokPenerimaManfaatContent() {
     // Standard School Validation
     const valResult = validateNikStructure(cleanInput)
     setNikValidationResult(valResult)
-
-    if (valResult.isValid) {
-      if (valResult.gender) {
-        setBnbaJk(valResult.gender === 'Perempuan' ? 'P' : 'L')
-      }
-      if (valResult.birthDate) {
-        const parts = valResult.birthDate.split('-')
-        if (parts.length === 3) {
-          const dd = parts[0]
-          const mm = parts[1]
-          const yy = parts[2]
-          const fullYear = parseInt(yy, 10) > 30 ? `19${yy}` : `20${yy}`
-          setBnbaTglLahir(`${fullYear}-${mm}-${dd}`)
-        }
-      }
-    }
 
     setIsCheckingDuplicate(true)
     const timer = setTimeout(async () => {
@@ -5591,21 +5574,11 @@ const getBnbaCountForGroup = (
                   onChange={(e) => {
                     const nextVal = e.target.value ?? ''
                     setBnbaNisnNik(nextVal)
-                    if (isPosyandu3BItem(activeBnbaGroup)) {
-                      const trimmed = nextVal.trim()
-                      if (/^\d{16}$/.test(trimmed)) {
-                        const parsed = parseNikStructure3B(trimmed)
-                        if (parsed?.isFormatValid && parsed?.extractedBirthIso && parsed?.extractedGender) {
-                          setBnbaTglLahir(parsed.extractedBirthIso)
-                          setBnbaJk(parsed.extractedGender)
-                        }
-                      }
-                    }
                   }}
                   placeholder="Masukkan 16 digit NIK resmi"
                   className={`w-full px-3 py-1.5 border rounded font-mono transition ${
                     isPosyandu3BItem(activeBnbaGroup)
-                      ? liveValidation3B && (!liveValidation3B?.nikInfo?.isFormatValid || Boolean(duplicate3BMatch) || (liveValidation3B?.errors ?? []).some(err => err.includes('cocok dengan kode NIK')))
+                      ? liveValidation3B && (!liveValidation3B?.nikInfo?.isFormatValid || Boolean(duplicate3BMatch))
                         ? 'border-rose-500 bg-rose-50/40 text-rose-900 focus:ring-rose-500 focus:border-rose-500'
                         : liveValidation3B?.nikInfo?.isTempZeros
                         ? 'border-amber-500 bg-amber-50/40 text-amber-900'
@@ -5630,15 +5603,11 @@ const getBnbaCountForGroup = (
                       <p className="text-[11px] font-semibold text-rose-700">
                         ✕ {liveValidation3B?.nikInfo?.error ?? 'Format NIK tidak valid'}
                       </p>
-                    ) : liveValidation3B && (liveValidation3B?.errors ?? []).some(err => err.includes('cocok dengan kode NIK')) ? (
-                      <p className="text-[11px] font-semibold text-rose-700">
-                        ✕ {(liveValidation3B?.errors ?? []).find(err => err.includes('cocok dengan kode NIK'))}
-                      </p>
                     ) : liveValidation3B?.nikInfo?.isFormatValid ? (
                       <div className="space-y-1">
                         {!isCheckingDuplicate && (
                           <p className="text-[11px] font-semibold text-emerald-700">
-                            ✓ NIK valid, belum terdaftar &amp; cocok dengan tanggal lahir ({liveValidation3B.nikInfo.extractedBirthDisplay} · {liveValidation3B.nikInfo.extractedGender})
+                            ✓ NIK valid (16 digit angka) &amp; belum terdaftar
                           </p>
                         )}
                         {liveValidation3B.nikInfo.isTempZeros && (
@@ -5664,7 +5633,7 @@ const getBnbaCountForGroup = (
                         <span>
                           {nikValidationResult.idType === 'NISN'
                             ? '✅ Format NISN Valid (10 Digit Kemendikbud)'
-                            : `✅ Format NIK Valid (${nikValidationResult.gender}, Tanggal Lahir: ${nikValidationResult.birthDate})`}
+                            : '✅ Format NIK Valid (16 Digit Angka)'}
                         </span>
                       </p>
                     )}
@@ -5886,13 +5855,6 @@ const getBnbaCountForGroup = (
                             onChange={(e) => {
                               const nextVal = e.target.value ?? ''
                               setBnba3bIdCodeAnak(nextVal)
-                              const trimmed = nextVal.trim()
-                              if (/^\d{16}$/.test(trimmed)) {
-                                const parsedAnak = parseNikStructure3B(trimmed)
-                                if (parsedAnak?.isFormatValid && parsedAnak?.extractedBirthIso) {
-                                  setBnba3bTglAnak(parsedAnak.extractedBirthIso)
-                                }
-                              }
                             }}
                             placeholder="16 digit NIK anak"
                             className="w-full px-3 py-1.5 border border-violet-300 rounded bg-white font-mono"
@@ -5980,7 +5942,7 @@ const getBnbaCountForGroup = (
                   {liveValidation3B && (
                     liveValidation3B.isValid ? (
                       <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded text-[11px] font-semibold text-emerald-800">
-                        ✓ Seluruh aturan NIK, kecocokan tanggal lahir/gender, duplikasi, dan batas usia 3B terpenuhi. Siap disimpan.
+                        ✓ Seluruh aturan NIK, duplikasi, dan batas usia 3B terpenuhi. Siap disimpan.
                       </div>
                     ) : (
                       <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-[11px] text-rose-900 space-y-1">

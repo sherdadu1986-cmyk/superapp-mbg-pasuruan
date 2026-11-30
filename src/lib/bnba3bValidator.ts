@@ -24,9 +24,6 @@ export interface NormalizedBnba3B {
 export interface Nik3BParsedInfo {
   isFormatValid: boolean
   isTempZeros: boolean
-  extractedBirthIso: string | null
-  extractedBirthDisplay: string | null
-  extractedGender: 'L' | 'P' | null
   error: string | null
   warning: string | null
 }
@@ -109,19 +106,16 @@ export function getCalendarMonthsDiff(fromIso?: string | null, refDate: Date = n
 }
 
 /**
- * Parse and validate 16-digit Indonesian NIK structure (digits 7-12 = DDMMYY, +40 for female).
+ * Validate 16-digit Indonesian NIK format (digits only, exact 16 digits).
  * - Rejects non-16-digit or non-numeric strings.
  * - Flags trailing `0000` as yellow warning (non-blocking).
  */
-export function parseNikStructure3B(rawNik?: string | null, refDate: Date = new Date()): Nik3BParsedInfo {
+export function parseNikStructure3B(rawNik?: string | null): Nik3BParsedInfo {
   const raw = String(rawNik ?? '').trim()
   if (!raw) {
     return {
       isFormatValid: false,
       isTempZeros: false,
-      extractedBirthIso: null,
-      extractedBirthDisplay: null,
-      extractedGender: null,
       error: 'NIK wajib diisi tepat 16 digit angka',
       warning: null,
     }
@@ -131,9 +125,6 @@ export function parseNikStructure3B(rawNik?: string | null, refDate: Date = new 
     return {
       isFormatValid: false,
       isTempZeros: false,
-      extractedBirthIso: null,
-      extractedBirthDisplay: null,
-      extractedGender: null,
       error: 'NIK hanya boleh berisi angka (tanpa huruf atau spasi)',
       warning: null,
     }
@@ -143,40 +134,10 @@ export function parseNikStructure3B(rawNik?: string | null, refDate: Date = new 
     return {
       isFormatValid: false,
       isTempZeros: false,
-      extractedBirthIso: null,
-      extractedBirthDisplay: null,
-      extractedGender: null,
       error: `NIK wajib tepat 16 digit angka (saat ini ${raw.length} digit)`,
       warning: null,
     }
   }
-
-  const rawDd = parseInt(raw.slice(6, 8), 10)
-  const mm = parseInt(raw.slice(8, 10), 10)
-  const yy = parseInt(raw.slice(10, 12), 10)
-
-  const extractedGender: 'L' | 'P' = rawDd > 40 ? 'P' : 'L'
-  const actualDay = rawDd > 40 ? rawDd - 40 : rawDd
-
-  const currentYY = refDate.getFullYear() % 100
-  const year = yy <= currentYY ? 2000 + yy : 1900 + yy
-
-  if (!isValidCalendarDate(year, mm, actualDay)) {
-    return {
-      isFormatValid: false,
-      isTempZeros: false,
-      extractedBirthIso: null,
-      extractedBirthDisplay: null,
-      extractedGender: null,
-      error: 'Kode tanggal/bulan lahir pada digit ke-7 s/d 12 NIK tidak valid',
-      warning: null,
-    }
-  }
-
-  const ddStr = String(actualDay).padStart(2, '0')
-  const mmStr = String(mm).padStart(2, '0')
-  const extractedBirthIso = `${year}-${mmStr}-${ddStr}`
-  const extractedBirthDisplay = `${ddStr}/${mmStr}/${year}`
 
   const isTempZeros = raw.slice(12, 16) === '0000'
   const warning = isTempZeros
@@ -186,9 +147,6 @@ export function parseNikStructure3B(rawNik?: string | null, refDate: Date = new 
   return {
     isFormatValid: true,
     isTempZeros,
-    extractedBirthIso,
-    extractedBirthDisplay,
-    extractedGender,
     error: null,
     warning,
   }
@@ -426,27 +384,12 @@ export function validateBnba3BFull(
     addFieldError('type', 'Jenis identitas wajib diisi', 'Jenis identitas wajib diisi (nik)')
   }
 
-  // 2. NIK Structure & Mismatch Check
-  const nikInfo = parseNikStructure3B(rec.identity_code, refDate)
+  // 2. NIK Basic Format Validation (16 digit numeric)
+  const nikInfo = parseNikStructure3B(rec.identity_code)
   if (!nikInfo.isFormatValid && nikInfo.error) {
     addFieldError('identity_code', nikInfo.error)
-  } else {
-    if (nikInfo.warning) {
-      addFieldWarning('identity_code', nikInfo.warning)
-    }
-    if (nikInfo.extractedBirthIso && nikInfo.extractedGender) {
-      const birthMismatch = Boolean(rec.tanggal_lahir && rec.tanggal_lahir !== nikInfo.extractedBirthIso)
-      const genderMismatch = Boolean((rec.gender === 'L' || rec.gender === 'P') && rec.gender !== nikInfo.extractedGender)
-      if (birthMismatch || genderMismatch) {
-        const combined = `Tanggal lahir / Gender tidak cocok dengan kode NIK (NIK terbaca: ${nikInfo.extractedBirthDisplay} - ${nikInfo.extractedGender})`
-        if (birthMismatch) {
-          addFieldError('tanggal_lahir', `Tidak cocok dengan NIK (${nikInfo.extractedBirthDisplay})`, combined)
-        }
-        if (genderMismatch) {
-          addFieldError('gender', `Tidak cocok dengan NIK (${nikInfo.extractedGender})`, combined)
-        }
-      }
-    }
+  } else if (nikInfo.warning) {
+    addFieldWarning('identity_code', nikInfo.warning)
   }
 
   // 3. Duplicate Checks (Internal Excel & Global DB)
@@ -531,17 +474,11 @@ export function validateBnba3BFull(
       addFieldError('type_identity_anak', 'Jenis identitas anak wajib diisi', 'type_identity_anak wajib diisi (nik)')
     }
 
-    anakNikInfo = parseNikStructure3B(rec.identity_code_anak, refDate)
+    anakNikInfo = parseNikStructure3B(rec.identity_code_anak)
     if (!anakNikInfo.isFormatValid) {
       addFieldError('identity_code_anak', anakNikInfo.error || 'NIK Anak harus 16 digit angka', `NIK Anak: ${anakNikInfo.error}`)
-    } else {
-      if (anakNikInfo.warning) {
-        addFieldWarning('identity_code_anak', anakNikInfo.warning, `NIK Anak: ${anakNikInfo.warning}`)
-      }
-      if (rec.tanggal_lahir_anak && anakNikInfo.extractedBirthIso && rec.tanggal_lahir_anak !== anakNikInfo.extractedBirthIso) {
-        const msg = `Tanggal lahir anak tidak cocok dengan kode NIK anak (NIK terbaca: ${anakNikInfo.extractedBirthDisplay} - ${anakNikInfo.extractedGender})`
-        addFieldError('tanggal_lahir_anak', `Tidak cocok dengan NIK anak (${anakNikInfo.extractedBirthDisplay})`, msg)
-      }
+    } else if (anakNikInfo.warning) {
+      addFieldWarning('identity_code_anak', anakNikInfo.warning, `NIK Anak: ${anakNikInfo.warning}`)
     }
 
     if (!rec.tanggal_lahir_anak) {
@@ -590,7 +527,7 @@ export function validateBnba3BFull(
     if (!rec.type_identity_ibu) {
       addFieldError('type_identity_ibu', 'Jenis identitas ibu wajib diisi', 'type_identity_ibu wajib diisi (nik)')
     }
-    ibuNikInfo = parseNikStructure3B(rec.identity_code_ibu, refDate)
+    ibuNikInfo = parseNikStructure3B(rec.identity_code_ibu)
     if (!ibuNikInfo.isFormatValid) {
       addFieldError('identity_code_ibu', ibuNikInfo.error || 'NIK Ibu harus 16 digit angka', `NIK Ibu: ${ibuNikInfo.error}`)
     } else if (ibuNikInfo.warning) {
