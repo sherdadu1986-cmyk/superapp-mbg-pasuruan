@@ -43,16 +43,15 @@ export const IDENTITY_TYPE_OPTIONS = [
   { value: 'lainnya', label: 'Lainnya' }
 ] as const
 
-export const PRESET_DUSUN_POSYANDU: string[] = [
-  'Dusun Madurejo',
-  'Posyandu Wonorejo',
-  'Dusun Kidul Dalem',
-  'Dusun Wonosari',
-  'Dusun Tamansari',
-  'Dusun Karangsono',
-  'Dusun Kluwut',
-  'Dusun Pakijangan'
-]
+export const OFFICIAL_POSYANDU_OPTIONS = [
+  'POSYANDU MADUREJO',
+  'POSYANDU KAUMAN',
+  'POSYANDU MULYOREJO',
+  'POSYANDU KIDULDALEM',
+  'POSYANDU SIDOMULYO'
+] as const
+
+export const PRESET_DUSUN_POSYANDU: string[] = [...OFFICIAL_POSYANDU_OPTIONS]
 
 export function getDraftStorageKey(dusunName: string, subKat: KaderSubKategoriKey): string {
   const cleanDusun = String(dusunName || 'default')
