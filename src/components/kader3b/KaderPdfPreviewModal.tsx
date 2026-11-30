@@ -250,14 +250,14 @@ export default function KaderPdfPreviewModal({
 
               {/* Official Grid Table Matching Lampiran A, B, C */}
               <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full border-collapse text-[11px] leading-snug text-black">
+                <table className="w-full border-collapse text-[10px] leading-snug text-[#0F172A]">
                   <thead className="[display:table-header-group]">
                     <tr className="bg-[#E5E7EB]">
                       {section.headers.map((headerText, hIdx) => (
                         <th
                           key={headerText}
-                          className={`border border-[#334155] px-2 py-1.5 font-bold text-slate-950 ${
-                            hIdx === 0 ? 'w-9 text-center' : 'text-left'
+                          className={`border border-[#334155] px-1.5 py-1.5 font-bold text-[#0F172A] ${
+                            hIdx === 0 ? 'w-7 text-center' : 'text-left'
                           }`}
                         >
                           {headerText}
@@ -269,7 +269,7 @@ export default function KaderPdfPreviewModal({
                     {section.rows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={section.headers.length}
                           className="border border-[#334155] px-3 py-5 text-center italic text-slate-500"
                         >
                           Belum ada data pada kategori ini.
@@ -279,34 +279,31 @@ export default function KaderPdfPreviewModal({
                       section.rows.map((rowModel) => (
                         <tr
                           key={rowModel.id}
-                          className={
-                            rowModel.isInvalid
-                              ? 'bg-[#FEF2F2] print:break-inside-avoid'
-                              : 'bg-white print:break-inside-avoid'
-                          }
+                          className="bg-white print:break-inside-avoid"
                         >
                           {rowModel.cells.map((cellText, cIdx) => {
                             const isNoCol = cIdx === 0
-                            const isNikCol = cIdx === 2
-                            const isKetCol = cIdx === 5
-                            const isMissingCell =
-                              rowModel.missingCellIndexes.includes(cIdx)
+                            const isNikCol = rowModel.nikColumnIndexes.includes(cIdx)
+                            const isKetCol = cIdx === rowModel.ketColumnIndex
+                            const cellStatus = rowModel.cellStatuses[cIdx] ?? 'valid'
 
-                            let cellColorClass = 'text-slate-950'
+                            let cellClass = 'bg-white text-[#0F172A] font-normal'
                             if (isKetCol) {
-                              cellColorClass = rowModel.isInvalid
-                                ? 'text-rose-700 font-semibold'
-                                : 'text-emerald-700 font-semibold'
-                            } else if (isMissingCell) {
-                              cellColorClass = 'text-rose-700'
+                              cellClass = rowModel.isInvalid
+                                ? 'bg-[#FEF2F2] text-rose-700 font-bold'
+                                : 'bg-white text-emerald-700 font-bold'
+                            } else if (cellStatus === 'invalid') {
+                              cellClass = 'bg-[#FEF2F2] text-rose-700 font-bold'
+                            } else if (cellStatus === 'empty') {
+                              cellClass = 'bg-[#FEF2F2] text-rose-700 font-medium'
                             }
 
                             return (
                               <td
                                 key={cIdx}
-                                className={`border border-[#334155] px-2 py-1.5 align-middle ${
+                                className={`border border-[#334155] px-1.5 py-1 align-middle ${
                                   isNoCol ? 'text-center font-medium' : 'text-left'
-                                } ${isNikCol ? 'font-mono' : ''} ${cellColorClass}`}
+                                } ${isNikCol ? 'font-mono whitespace-nowrap' : ''} ${cellClass}`}
                               >
                                 {cellText}
                               </td>
