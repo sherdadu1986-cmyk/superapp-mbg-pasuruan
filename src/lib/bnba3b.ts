@@ -727,26 +727,30 @@ export async function parse3BExcelFile(
   }
 
   const headerRow = (rowsArray[headerIdx] || []).map(c => String(c || '').trim().toLowerCase())
-  const colIndex = (name: string, fallbackIdx: number): number => {
-    const found = headerRow.findIndex(h => h === name || h.replace(/\s+/g, '_') === name)
-    return found >= 0 ? found : fallbackIdx
+  const colIndex = (names: string | string[], fallbackIdx: number): number => {
+    const candidates = Array.isArray(names) ? names : [names]
+    for (const name of candidates) {
+      const found = headerRow.findIndex(h => h === name || h.replace(/\s+/g, '_') === name)
+      if (found >= 0) return found
+    }
+    return fallbackIdx
   }
 
   const idxNama = colIndex('nama_lengkap', 0)
   const idxTgl = colIndex('tanggal_lahir', 1)
   const idxGender = colIndex('gender', 2)
-  const idxType = colIndex('type', 3)
+  const idxType = colIndex(['type', 'jenis_identitas'], 3)
   const idxNik = colIndex('identity_code', 4)
   const idxKategori = colIndex('kategori', 5)
   const idxSubKat = colIndex('sub_kategori', 6)
   const idxHpht = colIndex('hpht', 7)
   const idxNamaAnak = colIndex('nama_anak', 8)
-  const idxTypeAnak = colIndex('type_identity_anak', 9)
-  const idxNikAnak = colIndex('identity_code_anak', 10)
-  const idxTglAnak = colIndex('tanggal_lahir_anak', 11)
+  const idxTypeAnak = colIndex(['type_identity_anak', 'jenis_identitas_anak'], 9)
+  const idxNikAnak = colIndex(['identity_code_anak', 'nik_anak'], 10)
+  const idxTglAnak = colIndex(['tanggal_lahir_anak', 'tgl_lahir_anak'], 11)
   const idxNamaIbu = colIndex('nama_ibu', 12)
-  const idxTypeIbu = colIndex('type_identity_ibu', 13)
-  const idxNikIbu = colIndex('identity_code_ibu', 14)
+  const idxTypeIbu = colIndex(['type_identity_ibu', 'jenis_identitas_ibu'], 13)
+  const idxNikIbu = colIndex(['identity_code_ibu', 'nik_ibu'], 14)
 
   const parsedRows: Parsed3BImportRow[] = []
   let skippedExampleCount = 0

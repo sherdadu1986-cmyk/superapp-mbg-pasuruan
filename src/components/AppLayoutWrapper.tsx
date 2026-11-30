@@ -22,7 +22,11 @@ import {
   ShieldCheck,
   WalletCards
 } from 'lucide-react'
-import KioskModeDisplay from '@/components/KioskModeDisplay'
+import dynamic from 'next/dynamic'
+
+const KioskModeDisplay = dynamic(() => import('@/components/KioskModeDisplay'), {
+  ssr: false
+})
 
 interface SubMenuItem {
   name: string;
@@ -511,11 +515,13 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
         </main>
       </div>
 
-      {/* Executive Kiosk TV Display Overlay Component */}
-      <KioskModeDisplay
-        isOpen={isKioskOpen}
-        onClose={() => setIsKioskOpen(false)}
-      />
+      {/* Executive Kiosk TV Display Overlay Component (lazy mounted only when opened) */}
+      {isKioskOpen && (
+        <KioskModeDisplay
+          isOpen={isKioskOpen}
+          onClose={() => setIsKioskOpen(false)}
+        />
+      )}
     </div>
   )
 }
