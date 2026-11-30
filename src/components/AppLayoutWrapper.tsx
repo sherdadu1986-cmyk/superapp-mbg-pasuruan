@@ -391,7 +391,7 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#e0e7ff] via-[#f1f5f9] to-[#dbeafe] relative flex flex-col font-sans print:bg-white print:min-h-0 overflow-x-hidden">
+    <div className="min-h-screen bg-gradient-to-br from-[#e0e7ff] via-[#f1f5f9] to-[#dbeafe] relative flex flex-col font-sans print:bg-white print:min-h-0 overflow-x-clip">
       {/* Background Mesh Gradient Glow Accents */}
       <div className="fixed -top-40 -left-40 w-96 h-96 bg-purple-300/30 rounded-full blur-3xl pointer-events-none no-print print:hidden" />
       <div className="fixed top-1/3 -right-40 w-96 h-96 bg-blue-300/30 rounded-full blur-3xl pointer-events-none no-print print:hidden" />
@@ -510,7 +510,7 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
         </AnimatePresence>
 
         {/* Main Content Area (Full width, auto-expands when sidebar collapses) */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 min-w-0 print:p-0 print:bg-white print:overflow-visible transition-all duration-300">
+        <main className="flex-1 overflow-x-clip p-4 md:p-6 lg:p-8 min-w-0 print:p-0 print:bg-white print:overflow-visible transition-all duration-300">
           {children}
         </main>
       </div>
