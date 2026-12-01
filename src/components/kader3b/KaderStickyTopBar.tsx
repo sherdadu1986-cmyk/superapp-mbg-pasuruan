@@ -1,7 +1,7 @@
 'use client'
 
 import React from 'react'
-import { MapPin, Upload, Download, Lock, LockOpen, FileText, Cloud, Loader2 } from 'lucide-react'
+import { MapPin, Upload, Download, Lock, LockOpen, FileText, Cloud, Loader2, BarChart3 } from 'lucide-react'
 import { OFFICIAL_POSYANDU_OPTIONS, type KaderTabKey } from '@/lib/kader3b'
 
 export interface StickyTabCounts {
@@ -20,9 +20,11 @@ interface KaderStickyTopBarProps {
   onLockAdmin: () => void
   isImportingExcel: boolean
   isSyncingCloud?: boolean
+  showMonitorButton?: boolean
   onTriggerImport: () => void
   onOpenDownload: () => void
   onOpenPdfPreview: () => void
+  onOpenMultiMonitor?: () => void
   lastSavedText: string
   tabCounts: StickyTabCounts
 }
@@ -47,16 +49,18 @@ export default function KaderStickyTopBar({
   onLockAdmin,
   isImportingExcel,
   isSyncingCloud = false,
+  showMonitorButton = false,
   onTriggerImport,
   onOpenDownload,
   onOpenPdfPreview,
+  onOpenMultiMonitor,
   lastSavedText,
   tabCounts
 }: KaderStickyTopBarProps) {
   return (
     <header className="no-print sticky top-16 z-30 -mx-4 -mt-4 md:-mx-6 md:-mt-6 lg:-mx-8 lg:-mt-8 px-3 sm:px-4 md:px-6 lg:px-8 pt-2.5 pb-2.5 bg-white/95 backdrop-blur border-b border-slate-200 space-y-2">
-      {/* Baris 1: Dropdown Posyandu di kiri + Impor & Download Excel di kanan */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Baris 1: Dropdown Posyandu di kiri + Status Cloud & Tombol Aksi di kanan */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1 max-w-xs">
           <div className="relative flex-1 min-w-0">
             <MapPin
@@ -140,6 +144,19 @@ export default function KaderStickyTopBar({
             <span className="hidden sm:inline">Preview PDF</span>
             <span className="sm:hidden">PDF</span>
           </button>
+
+          {showMonitorButton && onOpenMultiMonitor && (
+            <button
+              type="button"
+              onClick={onOpenMultiMonitor}
+              title="Monitor Rekap Semua Posyandu (Khusus Admin / Kepala SPPG)"
+              className="h-9 px-2.5 sm:px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+            >
+              <BarChart3 size={14} className="text-blue-300 shrink-0" />
+              <span className="hidden md:inline">Monitor Semua Posyandu</span>
+              <span className="md:hidden">Monitor</span>
+            </button>
+          )}
         </div>
       </div>
 

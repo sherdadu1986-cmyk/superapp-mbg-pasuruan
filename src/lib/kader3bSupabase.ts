@@ -6,6 +6,7 @@ import {
 } from './bnba3b'
 import {
   ALL_SUB_KATEGORI_KEYS,
+  OFFICIAL_POSYANDU_OPTIONS,
   type KaderDraftRow,
   type KaderSubKategoriKey,
   type KaderTabKey,
@@ -152,6 +153,108 @@ export async function fetchKaderStagingByPosyandu(
   }
 
   return buckets
+}
+
+/**
+ * Fetch ALL staging rows across every Posyandu in `kader_3b_staging`.
+ */
+export async function fetchAllPosyanduStaging(): Promise<
+  Record<string, KaderThreeBuckets>
+> {
+  const byPosyandu: Record<string, KaderThreeBuckets> = {}
+  for (const pos of OFFICIAL_POSYANDU_OPTIONS) {
+    byPosyandu[pos] = createEmptyKaderBuckets()
+  }
+
+  const allRows: KaderStagingDbRow[] = []
+  const pageSize = 1000
+  let page = 0
+  let hasMore = true
+
+  while (hasMore && page < 20) {
+    const from = page * pageSize
+    const to = from + pageSize - 1
+    const { data, error } = await supabase
+      .from(KADER_STAGING_TABLE)
+      .select('*')
+      .order('created_at', { ascending: true })
+      .range(from, to)
+
+    if (error) {
+      throw error
+    }
+
+    const chunk = (data || []) as KaderStagingDbRow[]
+    allRows.push(...chunk)
+    if (chunk.length < pageSize) {
+      hasMore = false
+    } else {
+      page += 1
+    }
+  }
+
+  for (const raw of allRows) {
+    const posName = String(raw.posyandu || '').trim().toUpperCase() || OFFICIAL_POSYANDU_OPTIONS[0]
+    if (!byPosyandu[posName]) {
+      byPosyandu[posName] = createEmptyKaderBuckets()
+    }
+    const { subKat, row } = mapStagingDbRowToDraft(raw)
+    byPosyandu[posName][subKat].push(row)
+  }
+
+  return byPosyandu
+}
+
+/**
+ * Fetch Master NIK sets per official Posyandu from `kelompok_penerima_manfaat` + `penerima_manfaat_bnba`
+ * to compute exact upload progress to Master KPM.
+ */
+export async function fetchMasterPosyanduNikSets(): Promise<{
+  masterNiksByPosyandu: Record<string, Set<string>>
+  masterCountByPosyandu: Record<string, number>
+}> {
+  const masterNiksByPosyandu: Record<string, Set<string>> = {}
+  const masterCountByPosyandu: Record<string, number> = {}
+
+  for (const pos of OFFICIAL_POSYANDU_OPTIONS) {
+    masterNiksByPosyandu[pos] = new Set<string>()
+    masterCountByPosyandu[pos] = 0
+  }
+
+  try {
+    const [{ data: kpmGroups }, { data: bnbaRows }] = await Promise.all([
+      supabase.from('kelompok_penerima_manfaat').select('id, nama, kategori, kode, identitas_npsn_tmp'),
+      supabase.from('penerima_manfaat_bnba').select('id, kelompok_id, identity_code, nisn_nik')
+    ])
+
+    const groupToPosyandu = new Map<string, string>()
+    for (const g of kpmGroups || []) {
+      const gName = String(g.nama || '').trim().toUpperCase()
+      const matchedPos = OFFICIAL_POSYANDU_OPTIONS.find((pos) => {
+        const kw = pos.replace(/^POSYANDU\s+/i, '').trim()
+        return gName === pos || (gName.includes('POSYANDU') && gName.includes(kw))
+      })
+      if (matchedPos && g.id) {
+        groupToPosyandu.set(g.id, matchedPos)
+        if (g.kode) groupToPosyandu.set(String(g.kode), matchedPos)
+        if (g.identitas_npsn_tmp) groupToPosyandu.set(String(g.identitas_npsn_tmp), matchedPos)
+      }
+    }
+
+    for (const b of bnbaRows || []) {
+      const posName = groupToPosyandu.get(String(b.kelompok_id || ''))
+      if (!posName) continue
+      masterCountByPosyandu[posName] = (masterCountByPosyandu[posName] || 0) + 1
+      const nik = String(b.identity_code || b.nisn_nik || '').trim()
+      if (nik) {
+        masterNiksByPosyandu[posName].add(nik)
+      }
+    }
+  } catch (err) {
+    console.warn('fetchMasterPosyanduNikSets warning:', err)
+  }
+
+  return { masterNiksByPosyandu, masterCountByPosyandu }
 }
 
 export async function insertKaderStagingRow(

@@ -23,6 +23,7 @@ import DownloadExcelModal from '@/components/kader3b/DownloadExcelModal'
 import KaderPdfPreviewModal from '@/components/kader3b/KaderPdfPreviewModal'
 import AdminPinModal from '@/components/kader3b/AdminPinModal'
 import AdminPushMasterModal from '@/components/kader3b/AdminPushMasterModal'
+import KaderMultiPosyanduMonitoringModal from '@/components/kader3b/KaderMultiPosyanduMonitoringModal'
 import {
   OFFICIAL_POSYANDU_OPTIONS,
   type KaderSubKategoriKey,
@@ -84,15 +85,63 @@ export default function PortalKader3BPage() {
   const [showDownloadModal, setShowDownloadModal] = useState<boolean>(false)
   const [showPdfPreviewModal, setShowPdfPreviewModal] = useState<boolean>(false)
   const [showPushMasterModal, setShowPushMasterModal] = useState<boolean>(false)
+  const [showMultiMonitorModal, setShowMultiMonitorModal] = useState<boolean>(false)
+  const [isAdminRoleAllowed, setIsAdminRoleAllowed] = useState<boolean>(false)
 
   const excelInputRef = useRef<HTMLInputElement>(null)
 
-  // Restore Admin session unlock (PIN 1922) per browser tab
+  // Restore Admin session unlock (PIN 1922) & check Admin / Kepala SPPG role
   useEffect(() => {
-    try {
-      const unlocked = sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true'
-      setIsAdminUnlocked(unlocked)
-    } catch {}
+    let active = true
+    const initRoleAndSession = async () => {
+      try {
+        const unlocked = sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true'
+        if (active) setIsAdminUnlocked(unlocked)
+      } catch {}
+
+      try {
+        const storedRole = (
+          sessionStorage.getItem('sppg_user_role') ||
+          localStorage.getItem('sppg_user_role') ||
+          ''
+        )
+          .trim()
+          .toLowerCase()
+
+        if (storedRole) {
+          if (active) {
+            setIsAdminRoleAllowed(['admin', 'kepala_sppg', 'superadmin'].includes(storedRole))
+          }
+          return
+        }
+
+        const { data } = await supabase.auth.getSession()
+        const sessionRole = String(
+          data?.session?.user?.user_metadata?.role ||
+            data?.session?.user?.app_metadata?.role ||
+            ''
+        )
+          .trim()
+          .toLowerCase()
+
+        if (sessionRole) {
+          if (active) {
+            setIsAdminRoleAllowed(['admin', 'kepala_sppg', 'superadmin'].includes(sessionRole))
+          }
+          return
+        }
+
+        // Default institutional SPPG dashboard profile is Kepala SPPG
+        if (active) setIsAdminRoleAllowed(true)
+      } catch {
+        if (active) setIsAdminRoleAllowed(true)
+      }
+    }
+
+    initRoleAndSession()
+    return () => {
+      active = false
+    }
   }, [])
 
   // Fetch staging rows directly from Supabase `kader_3b_staging`
@@ -501,9 +550,11 @@ export default function PortalKader3BPage() {
         onLockAdmin={handleLockAdmin}
         isImportingExcel={isImportingExcel}
         isSyncingCloud={isSyncingCloud || isLoadingCloud}
+        showMonitorButton={isAdminRoleAllowed}
         onTriggerImport={() => excelInputRef.current?.click()}
         onOpenDownload={() => setShowDownloadModal(true)}
         onOpenPdfPreview={() => setShowPdfPreviewModal(true)}
+        onOpenMultiMonitor={() => setShowMultiMonitorModal(true)}
         lastSavedText={lastSavedText}
         tabCounts={tabCounts}
       />
@@ -789,6 +840,18 @@ export default function PortalKader3BPage() {
         onClose={() => setShowPinModal(false)}
         onVerified={handlePinVerified}
       />
+
+      {/* Admin-Only On-Demand Multi-Posyandu Monitoring Modal */}
+      {isAdminRoleAllowed && showMultiMonitorModal && (
+        <KaderMultiPosyanduMonitoringModal
+          isOpen={showMultiMonitorModal}
+          onClose={() => setShowMultiMonitorModal(false)}
+          currentPosyandu={selectedPosyandu}
+          onSelectPosyandu={(posName) => {
+            handleChangePosyandu(posName)
+          }}
+        />
+      )}
     </div>
   )
 }
