@@ -5879,6 +5879,9 @@ const getBnbaCountForGroup = (
                             onChange={(e) => setBnba3bTglAnak(e.target.value ?? '')}
                             className="w-full px-3 py-1.5 border border-violet-300 rounded bg-white font-mono"
                           />
+                          <p className="text-[10px] text-violet-700 mt-1">
+                            Berlaku usia anak 0–24 bulan (termasuk bayi 0–5 bulan).
+                          </p>
                         </div>
                       </div>
                     </div>

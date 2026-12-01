@@ -492,14 +492,18 @@ export function validateBnba3BFull(
       } else if (childMonths < 0) {
         addFieldError('tanggal_lahir_anak', 'Tgl lahir anak melebihi hari ini', 'Tanggal lahir anak tidak boleh melebihi hari ini')
         childAgeIndicator = { months: childMonths, text: 'Tanggal lahir anak masa depan', isValid: false }
-      } else if (childMonths < 6) {
-        addFieldError('tanggal_lahir_anak', `Usia anak minimal 6 bulan (saat ini ${childMonths} bln)`, `Usia anak belum masuk batas minimal 6 bulan (saat ini ${childMonths} bulan)`)
-        childAgeIndicator = { months: childMonths, text: `Umur anak: ${childMonths} bln (Min. 6 bln)`, isValid: false }
       } else if (childMonths > 24) {
-        addFieldError('tanggal_lahir_anak', `Usia anak maksimal 24 bulan (saat ini ${childMonths} bln)`, `Usia anak melebihi batas maksimal 24 bulan / 2 tahun (saat ini ${childMonths} bulan)`)
+        addFieldError(
+          'tanggal_lahir_anak',
+          `Usia anak Ibu Menyusui maksimal 24 bulan / 2 tahun (saat ini ${childMonths} bln)`
+        )
         childAgeIndicator = { months: childMonths, text: `Umur anak: ${childMonths} bln (> maks 24 bln)`, isValid: false }
       } else {
-        childAgeIndicator = { months: childMonths, text: `Umur anak: ${childMonths} bulan (Memenuhi syarat 6–24 bln)`, isValid: true }
+        childAgeIndicator = {
+          months: childMonths,
+          text: `Usia anak: ${childMonths} bulan (Memenuhi syarat Busui 0–24 bln)`,
+          isValid: true
+        }
       }
     }
   } else if (rec.sub_kategori === 'POS - Balita') {
@@ -511,10 +515,10 @@ export function validateBnba3BFull(
         addFieldError('tanggal_lahir', 'Tanggal lahir tidak boleh melebihi hari ini')
         recipientAgeIndicator = { months: recipientMonths, text: 'Tanggal lahir masa depan', isValid: false }
       } else if (recipientMonths < 6) {
-        addFieldError('tanggal_lahir', `Usia balita minimal 6 bulan (saat ini ${recipientMonths} bln)`, 'Belum masuk batas minimal usia 6 bulan')
+        addFieldError('tanggal_lahir', `Usia balita minimal 6 bulan (saat ini ${recipientMonths} bln)`)
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bulan (< min 6 bln)`, isValid: false }
       } else if (recipientMonths >= 60) {
-        addFieldError('tanggal_lahir', `Usia maksimal Balita 59 bulan (saat ini ${recipientMonths} bln)`, `Usia melebihi batas maksimal Balita (59 bulan) (saat ini ${recipientMonths} bulan)`)
+        addFieldError('tanggal_lahir', `Usia balita maksimal 59 bulan (saat ini ${recipientMonths} bln)`)
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bln (> maks 59 bln)`, isValid: false }
       } else {
         recipientAgeIndicator = { months: recipientMonths, text: `Umur: ${recipientMonths} bulan (Memenuhi syarat 6–59 bln)`, isValid: true }

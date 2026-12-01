@@ -429,7 +429,7 @@ export async function downloadTemplateBnba3B(groupName?: string) {
   // Row 2: Yellow #fef08a Instruction Row with small black wrap-text
   const instructionTexts = [
     'WAJIB HURUF KAPITAL sesuai KTP/KK',
-    'Format DD/MM/YYYY. Usia penerima min. 6 bln (Balita maks. 59 bln)',
+    'Format DD/MM/YYYY. Balita: usia 6–59 bln | Anak Ibu Menyusui: usia 0–24 bln (maks. 2 tahun)',
     'L atau P',
     'Default: nik',
     'WAJIB 16 digit NIK resmi',
@@ -439,7 +439,7 @@ export async function downloadTemplateBnba3B(groupName?: string) {
     'WAJIB Ibu Menyusui (HURUF KAPITAL)',
     'Default: nik (Ibu Menyusui)',
     'WAJIB 16 digit NIK anak (Ibu Menyusui)',
-    'WAJIB Ibu Menyusui (DD/MM/YYYY). Usia anak min. 6 bln & maks. 2 tahun (24 bln)',
+    'WAJIB Ibu Menyusui (DD/MM/YYYY). Balita: usia 6–59 bln | Anak Ibu Menyusui: usia 0–24 bln (maks. 2 tahun)',
     'WAJIB Balita (HURUF KAPITAL)',
     'Default: nik (Balita)',
     'WAJIB 16 digit NIK ibu (Balita)',
