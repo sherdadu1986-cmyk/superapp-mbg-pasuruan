@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import {
   parse3BDateToIso,
   normalizeSubKategoriStrict3B,
+  sortBnba3BExportItems,
   type SubKategori3B
 } from './bnba3b'
 import {
@@ -547,7 +548,12 @@ export function exportKaderExcelSiapMaster(
     subKat?: KaderSubKategoriKey
   }
 ): string {
-  const sortedItems = [...items].sort((a, b) => compareKaderByNamaAZ(a.row, b.row))
+  const sortedItems = [...items].sort((a, b) =>
+    sortBnba3BExportItems(
+      { sub_kategori: a.subKat, nama_lengkap: a.row?.nama_lengkap },
+      { sub_kategori: b.subKat, nama_lengkap: b.row?.nama_lengkap }
+    )
+  )
   const headerRow = [...MASTER_EXPORT_HEADERS]
   const dataRows = sortedItems.map(({ row, subKat }) => {
     const isBumil = subKat === 'POS - Ibu Hamil'
@@ -605,6 +611,8 @@ export function exportKaderExcelSiapMaster(
     { wch: 20 }, // nik_anak
     { wch: 16 }  // tgl_lahir_anak
   ]
+
+  ws['!autofilter'] = { ref: 'A1:O1' }
 
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'BNBA 3B')

@@ -46,7 +46,8 @@ import {
   formatIsoToDDMMYYYY,
   normalizeSubKategori3B,
   subKategoriToPosisi,
-  parse3BDateToIso
+  parse3BDateToIso,
+  sortBnba3BExportItems
 } from '@/lib/bnba3b'
 import {
   checkDuplicateNik3BLive,
@@ -2924,8 +2925,21 @@ const getBnbaCountForGroup = (
         } catch {}
       }
 
-      // 3. Susun Baris Excel Posyandu
-      const rows = bnbaData.map((row, index) => {
+      // 3. Susun Baris Excel Posyandu (urut kategori Balita -> Busui -> Bumil & A-Z nama)
+      const sortedBnba3B = [...bnbaData].sort((a, b) =>
+        sortBnba3BExportItems(
+          {
+            sub_kategori: normalizeSubKategori3B(a.sub_kategori || a.posisi),
+            nama_lengkap: a.nama_penerima || a.nama || a.nama_lengkap || ''
+          },
+          {
+            sub_kategori: normalizeSubKategori3B(b.sub_kategori || b.posisi),
+            nama_lengkap: b.nama_penerima || b.nama || b.nama_lengkap || ''
+          }
+        )
+      )
+
+      const rows = sortedBnba3B.map((row, index) => {
         const kpm = posyanduMap.get(row.kelompok_id)
         const itemKey = kpm?.id || kpm?.nama || ''
         const ruteVal = (kpm as any)?.rute || distSettings[itemKey]?.rute || getRuteSekolah(kpm?.nama || '')
@@ -2944,6 +2958,7 @@ const getBnbaCountForGroup = (
       })
 
       const ws = XLSX.utils.json_to_sheet(rows)
+      ws['!autofilter'] = { ref: 'A1:I1' }
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'BNBA_Sasaran_3B')
 

@@ -597,8 +597,31 @@ export async function downloadTemplateBnba3B(groupName?: string) {
   window.URL.revokeObjectURL(url)
 }
 
+export const CATEGORY_3B_ORDER: Record<string, number> = {
+  'POS - Balita': 1,
+  'POS - Ibu Menyusui': 2,
+  'POS - Ibu Hamil': 3,
+}
+
+export function sortBnba3BExportItems<
+  T extends { sub_kategori?: string | null; nama_lengkap?: string | null }
+>(a: T, b: T): number {
+  const catA = CATEGORY_3B_ORDER[String(a?.sub_kategori || '').trim()] ?? 99
+  const catB = CATEGORY_3B_ORDER[String(b?.sub_kategori || '').trim()] ?? 99
+  if (catA !== catB) return catA - catB
+
+  const nameA = String(a?.nama_lengkap || '').trim()
+  const nameB = String(b?.nama_lengkap || '').trim()
+  if (!nameA && !nameB) return 0
+  if (!nameA) return 1
+  if (!nameB) return -1
+  return nameA.localeCompare(nameB, 'id', { sensitivity: 'base' })
+}
+
 /**
  * Export 3B BNBA records to Excel using the exact 15-column template format.
+ * Sorted strictly by category order (POS - Balita, POS - Ibu Menyusui, POS - Ibu Hamil)
+ * and alphabetically A-Z by nama_lengkap, with AutoFilter on A1:O1.
  */
 export async function exportBnba3BExcel(records: PenerimaManfaatBnba[], groupName: string) {
   const wb = new ExcelJS.Workbook()
@@ -631,8 +654,13 @@ export async function exportBnba3BExcel(records: PenerimaManfaatBnba[], groupNam
     cell.border = thinBorder
   })
 
-  records.forEach((rec, idx) => {
-    const n = normalizeBnba3BFields(rec)
+  ws.autoFilter = 'A1:O1'
+
+  const sortedNormalized = records
+    .map((rec) => normalizeBnba3BFields(rec))
+    .sort(sortBnba3BExportItems)
+
+  sortedNormalized.forEach((n, idx) => {
     const row = ws.getRow(idx + 2)
     row.height = 20
 

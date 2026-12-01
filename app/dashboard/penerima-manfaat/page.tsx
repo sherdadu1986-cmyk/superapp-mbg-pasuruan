@@ -11,6 +11,7 @@ import {
   fetchKelompokPenerimaManfaatList, fetchBnbaList, fetchMenuHariIniDB, sortKpmList,
   calculateKpmPortion, getPosyanduBreakdown, type KelompokPenerimaManfaat, type PenerimaManfaatBnba, type MenuHarianDB
 } from '@/lib/data-helpers'
+import { normalizeSubKategori3B, sortBnba3BExportItems } from '@/lib/bnba3b'
 import { supabase } from '@/lib/supabase'
 import LembarDistribusiPrint from '@/components/LembarDistribusiPrint'
 import { TableSkeleton } from '@/components/TableSkeleton'
@@ -302,7 +303,20 @@ export default function BerandaOperasionalPage() {
 
       const posyanduMap = new Map(posyanduList.map(p => [p.id, p]))
 
-      const rows = bnbaData.map((row, index) => {
+      const sortedBnba3B = [...bnbaData].sort((a, b) =>
+        sortBnba3BExportItems(
+          {
+            sub_kategori: normalizeSubKategori3B(a.sub_kategori || a.posisi),
+            nama_lengkap: a.nama_penerima || a.nama || a.nama_lengkap || ''
+          },
+          {
+            sub_kategori: normalizeSubKategori3B(b.sub_kategori || b.posisi),
+            nama_lengkap: b.nama_penerima || b.nama || b.nama_lengkap || ''
+          }
+        )
+      )
+
+      const rows = sortedBnba3B.map((row, index) => {
         const kpm = posyanduMap.get(row.kelompok_id)
         const itemKey = kpm?.id || kpm?.nama || ''
         const ruteVal = (kpm as any)?.rute || distribusiSettings[itemKey]?.rute || getRuteSekolah(kpm?.nama || '')
@@ -321,6 +335,7 @@ export default function BerandaOperasionalPage() {
       })
 
       const ws = XLSX.utils.json_to_sheet(rows)
+      ws['!autofilter'] = { ref: 'A1:I1' }
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'BNBA_Sasaran_3B')
 
