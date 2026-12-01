@@ -5,7 +5,7 @@ import {
   Search, RotateCw, Plus, X, Check, Building2, Info, Eye, Edit, Trash2, 
   Bookmark, FileSpreadsheet, FileText, FileCheck, Printer, ChevronLeft, 
   ChevronRight, UserPlus, ShieldAlert, HeartHandshake, FileDown, Download, Upload,
-  ChevronUp, ChevronDown, Globe
+  ChevronUp, ChevronDown, Globe, BarChart3, ShieldCheck
 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { supabase } from '@/lib/supabase'
@@ -27,6 +27,8 @@ import {
 import { validateNikStructure, checkDuplicateNik, auditIdentityNumber, auditNik, type NikValidationResult, type DuplicateNikMatch, type IdentityAuditResult, type NikAuditDetail, type IdType, type IdStatus } from '@/utils/nikValidator'
 import LembarDistribusiPrint from '@/components/LembarDistribusiPrint'
 import Bnba3BImportWizard from '@/components/Bnba3BImportWizard'
+import KpmVerificationMonitoringModal from '@/components/KpmVerificationMonitoringModal'
+import AdminPinModal from '@/components/kader3b/AdminPinModal'
 import { TableSkeleton } from '@/components/TableSkeleton'
 import { showToast } from '@/components/toast'
 import {
@@ -199,6 +201,74 @@ function KelompokPenerimaManfaatContent() {
   // Pure Dynamic Supabase State
   const [kpmItems, setKpmItems] = useState<DetailKpmItem[]>([])
   const [allBnbaRecords, setAllBnbaRecords] = useState<PenerimaManfaatBnba[]>([])
+
+  // Admin-Only On-Demand Verification Monitoring Modal States
+  const [isAdminRoleAllowed, setIsAdminRoleAllowed] = useState(false)
+  const [isMonitoringPinUnlocked, setIsMonitoringPinUnlocked] = useState(false)
+  const [showMonitoringPinModal, setShowMonitoringPinModal] = useState(false)
+  const [showMonitoringModal, setShowMonitoringModal] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const checkAdminAccess = async () => {
+      try {
+        const pinUnlocked =
+          typeof window !== 'undefined' &&
+          sessionStorage.getItem('sppg_kader3b_admin_unlocked_v1') === 'true'
+        if (active) setIsMonitoringPinUnlocked(pinUnlocked)
+
+        const storedRole =
+          typeof window !== 'undefined'
+            ? (
+                sessionStorage.getItem('sppg_user_role') ||
+                localStorage.getItem('sppg_user_role') ||
+                ''
+              )
+                .trim()
+                .toLowerCase()
+            : ''
+
+        if (storedRole) {
+          const allowed = ['admin', 'kepala_sppg', 'superadmin'].includes(storedRole)
+          if (active) setIsAdminRoleAllowed(allowed)
+          return
+        }
+
+        const { data } = await supabase.auth.getSession()
+        const sessionRole = String(
+          data?.session?.user?.user_metadata?.role ||
+            data?.session?.user?.app_metadata?.role ||
+            ''
+        )
+          .trim()
+          .toLowerCase()
+
+        if (sessionRole) {
+          const allowed = ['admin', 'kepala_sppg', 'superadmin'].includes(sessionRole)
+          if (active) setIsAdminRoleAllowed(allowed)
+          return
+        }
+
+        // Default institutional SPPG dashboard profile is Kepala SPPG
+        if (active) setIsAdminRoleAllowed(true)
+      } catch {
+        if (active) setIsAdminRoleAllowed(true)
+      }
+    }
+    checkAdminAccess()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const handleOpenMonitoringClick = () => {
+    if (!isAdminRoleAllowed) return
+    if (!isMonitoringPinUnlocked) {
+      setShowMonitoringPinModal(true)
+      return
+    }
+    setShowMonitoringModal(true)
+  }
 
   // Modal Form States
   const [showAddModal, setShowAddModal] = useState(false)
@@ -3597,6 +3667,19 @@ const getBnbaCountForGroup = (
             )}
           </button>
 
+          {isAdminRoleAllowed && (
+            <button
+              type="button"
+              onClick={handleOpenMonitoringClick}
+              title="Buka Panel Monitoring Verifikasi BNBA & Rekapitulasi Porsi (Khusus Admin / Kepala SPPG)"
+              className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 rounded-lg text-xs font-semibold shadow-2xs transition cursor-pointer flex items-center gap-1.5"
+            >
+              <BarChart3 size={14} className="text-indigo-600 shrink-0" />
+              <ShieldCheck size={13} className="text-indigo-600 shrink-0" />
+              <span>Monitor Verifikasi &amp; Rekap Porsi</span>
+            </button>
+          )}
+
           <button
             onClick={handleOpenAddModal}
             className="bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg px-3.5 py-1.5 text-xs shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
@@ -6531,6 +6614,36 @@ const getBnbaCountForGroup = (
           </div>
         </div>
       )}
+
+      {/* Admin-Only On-Demand Verification & Portion Monitoring Modal */}
+      {isAdminRoleAllowed && showMonitoringModal && (
+        <KpmVerificationMonitoringModal
+          isOpen={showMonitoringModal}
+          onClose={() => setShowMonitoringModal(false)}
+          initialGroups={fullDataList}
+          initialBnbaRecords={allBnbaRecords}
+          onOpenGroupBnba={(groupId, fallbackGroup) => {
+            const matched = fullDataList.find((k) => k.id === groupId) || fallbackGroup
+            if (matched) {
+              handleOpenBnbaModal(matched)
+            }
+          }}
+        />
+      )}
+
+      {/* Admin PIN Verification Guard before opening Monitoring Panel */}
+      <AdminPinModal
+        isOpen={showMonitoringPinModal}
+        onClose={() => setShowMonitoringPinModal(false)}
+        onVerified={() => {
+          try {
+            sessionStorage.setItem('sppg_kader3b_admin_unlocked_v1', 'true')
+          } catch {}
+          setIsMonitoringPinUnlocked(true)
+          setShowMonitoringPinModal(false)
+          setShowMonitoringModal(true)
+        }}
+      />
     </div>
   )
 }
