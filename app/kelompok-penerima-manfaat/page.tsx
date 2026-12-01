@@ -2161,6 +2161,9 @@ const getBnbaCountForGroup = (
   const handleSaveBnbaItem = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!activeBnbaGroup) return
+    if (isPosyandu3BItem(activeBnbaGroup) && liveValidation3B && !liveValidation3B.isValid) {
+      return
+    }
     setSavingBnba(true)
 
     try {
@@ -5345,6 +5348,11 @@ const getBnbaCountForGroup = (
                                     </span>
                                   ) : (
                                     <div className="space-y-0.5">
+                                      {!validation3B.isValid && (
+                                        <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 mr-1">
+                                          ! Perlu Cek
+                                        </span>
+                                      )}
                                       {nikAuditDetail && nikAuditDetail.status !== 'VALID' && (
                                         <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 mr-1">
                                           ⚠️ {nikAuditDetail.badgeLabel}
@@ -5955,13 +5963,17 @@ const getBnbaCountForGroup = (
                               setBnba3bIdCodeAnak(nextVal)
                             }}
                             placeholder="16 digit NIK anak"
-                            className="w-full px-3 py-1.5 border border-violet-300 rounded bg-white font-mono"
+                            className={`w-full px-3 py-1.5 border rounded font-mono ${
+                              (liveValidation3B?.fieldErrors?.identity_code_anak?.length ?? 0) > 0
+                                ? 'border-rose-500 bg-rose-50/40 text-rose-900 focus:ring-rose-500 focus:border-rose-500'
+                                : 'border-violet-300 bg-white'
+                            }`}
                           />
-                          {liveValidation3B?.anakNikInfo && !liveValidation3B?.anakNikInfo?.isFormatValid && (
-                            <p className="text-[10.5px] font-semibold text-rose-700 mt-1">
-                              ✕ {liveValidation3B.anakNikInfo.error}
+                          {(liveValidation3B?.fieldErrors?.identity_code_anak ?? []).map((errMsg, idx) => (
+                            <p key={idx} className="text-[10.5px] font-semibold text-rose-700 mt-1">
+                              ✕ {errMsg}
                             </p>
-                          )}
+                          ))}
                           {liveValidation3B?.anakNikInfo?.isTempZeros && (
                             <p className="text-[10.5px] font-semibold text-amber-800 mt-1">
                               ⚠️ {liveValidation3B.anakNikInfo.warning}
@@ -6023,13 +6035,17 @@ const getBnbaCountForGroup = (
                           value={bnba3bIdCodeIbu ?? ''}
                           onChange={(e) => setBnba3bIdCodeIbu(e.target.value ?? '')}
                           placeholder="16 digit NIK ibu"
-                          className="w-full px-3 py-1.5 border border-sky-300 rounded bg-white font-mono"
+                          className={`w-full px-3 py-1.5 border rounded font-mono ${
+                            (liveValidation3B?.fieldErrors?.identity_code_ibu?.length ?? 0) > 0
+                              ? 'border-rose-500 bg-rose-50/40 text-rose-900 focus:ring-rose-500 focus:border-rose-500'
+                              : 'border-sky-300 bg-white'
+                          }`}
                         />
-                        {liveValidation3B?.ibuNikInfo && !liveValidation3B?.ibuNikInfo?.isFormatValid && (
-                          <p className="text-[10.5px] font-semibold text-rose-700 mt-1">
-                            ✕ {liveValidation3B.ibuNikInfo.error}
+                        {(liveValidation3B?.fieldErrors?.identity_code_ibu ?? []).map((errMsg, idx) => (
+                          <p key={idx} className="text-[10.5px] font-semibold text-rose-700 mt-1">
+                            ✕ {errMsg}
                           </p>
-                        )}
+                        ))}
                         {liveValidation3B?.ibuNikInfo?.isTempZeros && (
                           <p className="text-[10.5px] font-semibold text-amber-800 mt-1">
                             ⚠️ {liveValidation3B.ibuNikInfo.warning}

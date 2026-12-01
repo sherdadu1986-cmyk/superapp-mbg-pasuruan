@@ -481,6 +481,16 @@ export function validateBnba3BFull(
       addFieldWarning('identity_code_anak', anakNikInfo.warning, `NIK Anak: ${anakNikInfo.warning}`)
     }
 
+    const nikIbuBusuiClean = String(rec.identity_code ?? '').trim()
+    const nikAnakBusuiClean = String(rec.identity_code_anak ?? '').trim()
+    if (nikIbuBusuiClean && nikAnakBusuiClean && nikIbuBusuiClean === nikAnakBusuiClean) {
+      addFieldError(
+        'identity_code_anak',
+        'NIK Ibu tidak boleh sama dengan NIK Anak',
+        'NIK Ibu tidak boleh sama dengan NIK Anak'
+      )
+    }
+
     if (!rec.tanggal_lahir_anak) {
       addFieldError('tanggal_lahir_anak', 'Tgl lahir anak wajib diisi', 'Tanggal lahir anak wajib diisi untuk Ibu Menyusui')
       childAgeIndicator = { months: null, text: 'Tanggal lahir anak wajib diisi', isValid: false }
@@ -536,6 +546,16 @@ export function validateBnba3BFull(
       addFieldError('identity_code_ibu', ibuNikInfo.error || 'NIK Ibu harus 16 digit angka', `NIK Ibu: ${ibuNikInfo.error}`)
     } else if (ibuNikInfo.warning) {
       addFieldWarning('identity_code_ibu', ibuNikInfo.warning, `NIK Ibu: ${ibuNikInfo.warning}`)
+    }
+
+    const nikBalitaClean = String(rec.identity_code ?? '').trim()
+    const nikIbuBalitaClean = String(rec.identity_code_ibu ?? '').trim()
+    if (nikBalitaClean && nikIbuBalitaClean && nikBalitaClean === nikIbuBalitaClean) {
+      addFieldError(
+        'identity_code_ibu',
+        'NIK Balita tidak boleh sama dengan NIK Ibu',
+        'NIK Balita tidak boleh sama dengan NIK Ibu'
+      )
     }
   } else {
     // Subkategori belum dipilih: tetap cek format tanggal lahir umum jika sudah terisi

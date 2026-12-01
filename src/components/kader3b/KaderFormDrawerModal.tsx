@@ -95,6 +95,17 @@ export default function KaderFormDrawerModal({
   const isBusui = formSubKat === 'POS - Ibu Menyusui'
   const isBalita = formSubKat === 'POS - Balita'
 
+  const isIdenticalMotherChildNik = Boolean(
+    (isBusui &&
+      formRow.identity_code.trim() &&
+      formRow.identity_code_anak.trim() &&
+      formRow.identity_code.trim() === formRow.identity_code_anak.trim()) ||
+      (isBalita &&
+        formRow.identity_code.trim() &&
+        formRow.identity_code_ibu.trim() &&
+        formRow.identity_code.trim() === formRow.identity_code_ibu.trim())
+  )
+
   const updateField = <K extends keyof KaderDraftRow>(key: K, value: KaderDraftRow[K]) => {
     setFormRow((prev) => ({ ...prev, [key]: value }))
   }
@@ -107,7 +118,7 @@ export default function KaderFormDrawerModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (isSaving) return
+    if (isSaving || isIdenticalMotherChildNik) return
     const normalized: KaderDraftRow = {
       ...formRow,
       nama_lengkap: String(formRow.nama_lengkap || '').toUpperCase().trim(),
@@ -128,10 +139,17 @@ export default function KaderFormDrawerModal({
   const renderFieldError = (msgs?: string[]) => {
     if (!msgs || msgs.length === 0) return null
     return (
-      <p className="text-[11px] text-rose-600 font-medium flex items-start gap-1 pt-0.5 leading-snug">
-        <AlertCircle size={12} className="shrink-0 mt-0.5" />
-        <span>{msgs[0]}</span>
-      </p>
+      <div className="space-y-0.5 pt-0.5">
+        {msgs.map((msg, idx) => (
+          <p
+            key={idx}
+            className="text-[11px] text-rose-600 font-medium flex items-start gap-1 leading-snug"
+          >
+            <AlertCircle size={12} className="shrink-0 mt-0.5" />
+            <span>{msg}</span>
+          </p>
+        ))}
+      </div>
     )
   }
 
@@ -544,23 +562,35 @@ export default function KaderFormDrawerModal({
           </div>
 
           {/* Sticky Bottom Button Bar inside Modal */}
-          <div className="px-4 py-3 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={onClose}
-              className="h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer disabled:opacity-50"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="flex-1 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-sm font-semibold shadow-xs transition cursor-pointer inline-flex items-center justify-center gap-1.5"
-            >
-              {isSaving && <Loader2 size={15} className="animate-spin" />}
-              <span>{isSaving ? 'Menyimpan ke Cloud...' : 'Simpan Data'}</span>
-            </button>
+          <div className="px-4 py-3 border-t border-slate-200 bg-white space-y-2 shrink-0">
+            {isIdenticalMotherChildNik && (
+              <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1.5">
+                <AlertCircle size={13} className="shrink-0" />
+                <span>
+                  {isBusui
+                    ? 'Tombol Simpan dikunci: NIK Ibu tidak boleh sama dengan NIK Anak.'
+                    : 'Tombol Simpan dikunci: NIK Balita tidak boleh sama dengan NIK Ibu.'}
+                </span>
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={onClose}
+                className="h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving || isIdenticalMotherChildNik}
+                className="flex-1 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-sm font-semibold shadow-xs transition cursor-pointer disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5"
+              >
+                {isSaving && <Loader2 size={15} className="animate-spin" />}
+                <span>{isSaving ? 'Menyimpan ke Cloud...' : 'Simpan Data'}</span>
+              </button>
+            </div>
           </div>
         </form>
       </div>
