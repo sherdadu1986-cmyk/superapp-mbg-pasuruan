@@ -11,6 +11,7 @@ import {
   Camera,
   ClipboardCheck,
   ShieldCheck,
+  PackageCheck,
   WalletCards 
 } from 'lucide-react'
 
@@ -77,6 +78,12 @@ export function Sidebar({ className = '', onItemClick }: SidebarProps) {
           icon: <ClipboardCheck size={18} className="text-teal-600" />,
           path: '/laporan-relawan',
           active: pathname === '/laporan-relawan' || pathname?.startsWith('/laporan-relawan/')
+        },
+        {
+          name: 'Penerimaan Barang',
+          icon: <PackageCheck size={18} className="text-blue-600" />,
+          path: '/penerimaan-barang',
+          active: pathname === '/penerimaan-barang' || pathname?.startsWith('/penerimaan-barang/')
         },
         {
           name: 'Portal Kader 3B',
