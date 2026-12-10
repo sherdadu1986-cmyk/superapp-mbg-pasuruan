@@ -7,6 +7,7 @@ import {
   MapPin, 
   BookOpen, 
   Users, 
+  Utensils,
   UtensilsCrossed, 
   Camera,
   ClipboardCheck,
@@ -66,6 +67,12 @@ export function Sidebar({ className = '', onItemClick }: SidebarProps) {
           icon: <UtensilsCrossed size={18} className="text-amber-600" />,
           path: '/kelola-menu-harian',
           active: pathname === '/kelola-menu-harian' || pathname === '/kelola-menu'
+        },
+        {
+          name: 'Pamflet Menu Gizi',
+          icon: <Utensils size={18} className="text-emerald-600" />,
+          path: '/ahli-gizi',
+          active: pathname === '/ahli-gizi' || pathname?.startsWith('/ahli-gizi/')
         },
         {
           name: 'Dokumentasi Timemark',

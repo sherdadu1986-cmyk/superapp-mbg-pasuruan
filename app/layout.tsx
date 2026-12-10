@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Roboto_Condensed, Inter, Bebas_Neue } from "next/font/google";
+import { Geist, Geist_Mono, Roboto_Condensed, Inter, Bebas_Neue, Dancing_Script, Montserrat } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/toast";
 import AppLayoutWrapper from "@/components/AppLayoutWrapper";
@@ -32,6 +32,18 @@ const bebasNeue = Bebas_Neue({
   weight: ["400"],
 });
 
+const dancingScript = Dancing_Script({
+  variable: "--font-dancing-script",
+  subsets: ["latin"],
+  weight: ["700"],
+});
+
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
+  subsets: ["latin"],
+  weight: ["600", "700", "800", "900"],
+});
+
 export const metadata: Metadata = {
   title: 'SPPG Pasuruan - Sistem Operasional BGN Kiduldalem',
   description: 'Sistem operasional dan manajemen penerima manfaat MBG SPPG Wonorejo Pasuruan',
@@ -59,7 +71,7 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@700&display=swap" rel="stylesheet" />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${robotoCondensed.variable} ${inter.variable} ${bebasNeue.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${robotoCondensed.variable} ${inter.variable} ${bebasNeue.variable} ${dancingScript.variable} ${montserrat.variable} antialiased`}
       >
         <ToastProvider>
           <AppLayoutWrapper>{children}</AppLayoutWrapper>
