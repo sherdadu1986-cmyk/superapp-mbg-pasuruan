@@ -641,7 +641,7 @@ export default function AhliGiziPamfletPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-[176px_1fr] gap-4 items-start">
-                <div className="w-44 aspect-[16/11] rounded-2xl bg-white p-1.5 border border-slate-200 shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
+                <div className="w-44 aspect-[330/235] rounded-[20px] bg-white p-1 border-2 border-[#FDE68A] shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
                   <div className="w-full h-full rounded-xl overflow-hidden bg-white">
                     <img
                       src={data.foodPhotoUrl || '/menu-today.png'}

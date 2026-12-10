@@ -154,7 +154,7 @@ function FruitLeafLineArtSvg() {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className="absolute top-[226px] -left-2 opacity-[0.09] pointer-events-none select-none z-0 text-[#16213E]"
+      className="absolute top-[205px] left-2 opacity-[0.10] pointer-events-none select-none z-0 text-[#16213E]"
     >
       <g
         transform="rotate(-14 50 50)"
@@ -187,7 +187,7 @@ function CarrotMilkLineArtSvg() {
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className="absolute top-[220px] -right-1.5 opacity-[0.10] pointer-events-none select-none z-0 text-[#D97706]"
+      className="absolute top-[200px] right-2 opacity-[0.11] pointer-events-none select-none z-0 text-[#D97706]"
     >
       <g
         transform="rotate(12 50 50)"
@@ -714,11 +714,11 @@ export default function PamfletPosterCanvas({
         </div>
       </div>
 
-      {/* 3. VERTICAL CENTERED TRAY PHOTO (420x230 FIXED) + LOCKED 2-ROW MENU PILLS BELOW */}
+      {/* 3. VERTICAL CENTERED TRAY PHOTO (330x235 FIXED) + LOCKED 2-ROW MENU PILLS BELOW */}
       <div className="relative z-20 px-4 flex flex-col items-center">
-        {/* Centered Landscape Tray Frame (w-[420px] h-[230px]) */}
-        <div className="w-[420px] h-[230px] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 border-2 border-[#FDE68A] shrink-0">
-          <div className="relative w-full h-full rounded-2xl overflow-hidden bg-slate-100">
+        {/* Centered Balanced 4:3 Tray Frame (w-[330px] h-[235px]) */}
+        <div className="w-[330px] h-[235px] mx-auto rounded-[24px] bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1 border-2 border-[#FDE68A] shrink-0">
+          <div className="relative w-full h-full rounded-[19px] overflow-hidden bg-slate-100">
             <img
               src={data.foodPhotoUrl || '/menu-today.png'}
               alt="Foto Ompreng Menu Makanan"
