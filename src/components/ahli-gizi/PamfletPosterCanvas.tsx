@@ -547,8 +547,8 @@ export default function PamfletPosterCanvas({
       {/* Bottom-left & Bottom-right Navy + Amber Corner Waves */}
       <CornerWavesSvg />
 
-      {/* 1. TOP HEADER (LOCKED BGN + SPPG | MOTTO) */}
-      <header className="relative z-20 px-5 pt-2.5 flex items-center justify-between gap-3">
+      {/* 1. TOP HEADER (LOCKED BGN + SPPG | TOP-RIGHT DATE PILL) */}
+      <header className="relative z-20 px-5 pt-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-full bg-white shadow-xs ring-1 ring-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
             <img
@@ -561,21 +561,14 @@ export default function PamfletPosterCanvas({
             <p className="text-[9px] font-bold tracking-wider text-slate-600 uppercase leading-none">
               {LOCKED_INSTITUTION_LINE1}
             </p>
-            <p className="text-[11px] font-extrabold text-[#111827] leading-tight uppercase mt-0.5">
+            <p className="text-[10.5px] font-extrabold text-[#111827] leading-tight uppercase mt-0.5">
               {LOCKED_INSTITUTION_LINE2}
             </p>
           </div>
         </div>
 
-        <div className="text-right text-[10.5px] italic font-medium text-slate-600 leading-tight shrink-0">
-          <p>Gizi Sehat,</p>
-          <p>Generasi Kuat</p>
-        </div>
-      </header>
-
-      {/* 2. CENTERED DATE PILL & "Today's Menu" TITLE */}
-      <div className="relative z-20 px-5 pt-1 flex flex-col items-center text-center">
-        <div className="bg-white shadow-sm border border-slate-100 rounded-full px-3 py-1 inline-flex items-center gap-1.5">
+        {/* Top-Right Date Pill */}
+        <div className="bg-white shadow-sm border border-slate-100 rounded-full px-3 py-1 inline-flex items-center gap-1.5 shrink-0">
           <span className="w-4 h-4 rounded-full bg-[#1E293B] text-white flex items-center justify-center shrink-0">
             <svg
               width="9"
@@ -594,65 +587,80 @@ export default function PamfletPosterCanvas({
               <line x1="3" x2="21" y1="10" y2="10" />
             </svg>
           </span>
-          <span className="text-[11px] font-bold text-slate-800">
+          <span className="text-[10.5px] font-bold text-slate-800 whitespace-nowrap">
             {hari}, {tanggal}
           </span>
         </div>
+      </header>
 
-        <div className="relative mt-1 inline-flex flex-col items-center">
-          {/* 3 Golden Sparks Top-Right of "Today's" */}
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 28 28"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-            className="absolute -top-1.5 -right-5 text-[#F59E0B]"
-          >
-            <path
-              d="M5 10L8 3"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M11 14L20 7"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M13 19L23 16"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-            />
-          </svg>
-
-          <h1 className="text-[33px] leading-[0.95] font-extrabold tracking-tight text-[#111827]">
+      {/* 2. CENTERED SINGLE-LINE "Today's Menu" + TAGLINE BELOW */}
+      <div className="relative z-20 px-5 pt-1 flex flex-col items-center text-center">
+        <div className="inline-flex items-baseline justify-center gap-2.5">
+          <span className="text-[38px] leading-none font-extrabold tracking-tight text-[#111827]">
             Today&apos;s
-          </h1>
-          <div className="text-[33px] leading-[0.95] font-extrabold italic text-[#F59E0B] -mt-0.5">
-            Menu
-          </div>
+          </span>
 
-          <svg
-            width="108"
-            height="9"
-            viewBox="0 0 136 12"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-            className="mt-0.5"
-          >
-            <path
-              d="M4 8.5C40 2.5 96 2.5 132 8"
-              stroke="#F59E0B"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-            />
-          </svg>
+          {/* "Menu" with top-right 3 golden sparks + curved underline directly below */}
+          <span className="relative inline-flex flex-col items-center">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 28 28"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              className="absolute -top-2 -right-5 text-[#F59E0B]"
+            >
+              <path
+                d="M5 10L8 3"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M11 14L20 7"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M13 19L23 16"
+                stroke="currentColor"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+            </svg>
+
+            <span className="text-[38px] leading-none font-extrabold italic text-[#F59E0B] pr-1">
+              Menu
+            </span>
+
+            <svg
+              width="106"
+              height="9"
+              viewBox="0 0 136 12"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              className="mt-0.5"
+            >
+              <path
+                d="M4 8.5C40 2.5 96 2.5 132 8"
+                stroke="#F59E0B"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+        </div>
+
+        {/* Centered Tagline Below Title */}
+        <div className="mt-1 inline-flex items-center justify-center gap-2.5">
+          <span className="h-px w-8 bg-slate-300/90" />
+          <p className="text-[11px] italic font-medium text-slate-600 tracking-wide">
+            Gizi Sehat, Generasi Kuat
+          </p>
+          <span className="h-px w-8 bg-slate-300/90" />
         </div>
       </div>
 
