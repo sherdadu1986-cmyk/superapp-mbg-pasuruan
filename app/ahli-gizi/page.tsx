@@ -257,7 +257,7 @@ export default function AhliGiziPamfletPage() {
     }
   }, [data, hydrated])
 
-  // Observe preview container width to scale 540x675 poster smoothly
+  // Observe preview container width & viewport height so full 4:5 poster fits unclipped
   useEffect(() => {
     const el = previewContainerRef.current
     if (!el) return
@@ -267,14 +267,22 @@ export default function AhliGiziPamfletPage() {
         (parseFloat(style.paddingLeft) || 0) +
         (parseFloat(style.paddingRight) || 0)
       const availableWidth = Math.max(0, el.clientWidth - padX)
+      const isDesktopSticky = window.innerWidth >= 1280
+      const maxHeightScale = isDesktopSticky
+        ? Math.max(0.55, (window.innerHeight - 175) / 675)
+        : 1
       if (availableWidth > 0) {
-        setPreviewScale(Math.min(1, availableWidth / 540))
+        setPreviewScale(Math.min(1, availableWidth / 540, maxHeightScale))
       }
     }
     updateScale()
     const observer = new ResizeObserver(updateScale)
     observer.observe(el)
-    return () => observer.disconnect()
+    window.addEventListener('resize', updateScale)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', updateScale)
+    }
   }, [])
 
   const tanggalBadge = formatTanggalBadgeIndonesia(data.tanggal)
@@ -397,7 +405,7 @@ export default function AhliGiziPamfletPage() {
         height: 675,
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: '#FFFDF7',
+        backgroundColor: '#FFFFFF',
         skipAutoScale: true,
       }
 
@@ -581,9 +589,9 @@ export default function AhliGiziPamfletPage() {
                       className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"
                     />
                   </div>
-                  <div className="px-3.5 py-2 rounded-xl bg-[#0F172A] text-white border-l-4 border-amber-400 text-xs font-semibold shrink-0">
-                    Preview Badge:{' '}
-                    <span className="font-extrabold text-amber-300">
+                  <div className="px-3.5 py-2 rounded-full bg-white text-slate-800 border border-slate-200 shadow-xs text-xs font-semibold shrink-0">
+                    Pill Tanggal:{' '}
+                    <span className="font-extrabold text-[#111827]">
                       {tanggalBadge.hari}, {tanggalBadge.tanggal}
                     </span>
                   </div>
@@ -596,12 +604,12 @@ export default function AhliGiziPamfletPage() {
               <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                 <Camera size={18} className="text-emerald-600" />
                 <h2 className="text-base font-bold text-slate-900">
-                  2. Foto Menu Makanan (Ompreng 4:3) &amp; Watermark
+                  2. Foto Menu Makanan (Ompreng) &amp; Watermark
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-4 items-start">
-                <div className="w-40 aspect-[4/3] rounded-2xl bg-[#FDE08D] p-1.5 border border-amber-300 shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
+              <div className="grid grid-cols-1 sm:grid-cols-[176px_1fr] gap-4 items-start">
+                <div className="w-44 aspect-[16/11] rounded-2xl bg-white p-1.5 border border-slate-200 shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
                   <div className="w-full h-full rounded-xl overflow-hidden bg-white">
                     <img
                       src={data.foodPhotoUrl || '/menu-today.png'}
@@ -811,7 +819,7 @@ export default function AhliGiziPamfletPage() {
                     3. Daftar Item Menu
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Tampil sebagai kapsul bernomor urut di sisi kanan foto ompreng.
+                    Tampil bertumpuk 2 baris terpusat di bawah foto ompreng dengan ikon kategori makanan.
                   </p>
                 </div>
                 <button
@@ -1171,12 +1179,12 @@ export default function AhliGiziPamfletPage() {
               {/* Scaled 4:5 Poster Viewport */}
               <div
                 ref={previewContainerRef}
-                className="w-full flex justify-center bg-slate-100/90 rounded-2xl p-3 sm:p-5 border border-slate-200/80 overflow-hidden"
+                className="w-full flex justify-center bg-slate-100/90 rounded-2xl p-3 sm:p-4 border border-slate-200/80"
               >
                 <div
                   style={{
-                    width: `${Math.round(540 * previewScale)}px`,
-                    height: `${Math.round(675 * previewScale)}px`,
+                    width: `${Math.ceil(540 * previewScale)}px`,
+                    height: `${Math.ceil(675 * previewScale)}px`,
                   }}
                   className="relative rounded-xl shadow-[0_14px_38px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/10 overflow-hidden"
                 >
