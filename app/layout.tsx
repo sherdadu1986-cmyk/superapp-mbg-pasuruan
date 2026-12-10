@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Roboto_Condensed, Inter, Bebas_Neue, Dancing_Script, Montserrat } from "next/font/google";
+import { Geist, Geist_Mono, Roboto_Condensed, Inter, Bebas_Neue, Dancing_Script, Great_Vibes, Montserrat } from "next/font/google";
 import "./globals.css";
 import { ToastProvider } from "@/components/toast";
 import AppLayoutWrapper from "@/components/AppLayoutWrapper";
@@ -38,6 +38,12 @@ const dancingScript = Dancing_Script({
   weight: ["700"],
 });
 
+const greatVibes = Great_Vibes({
+  variable: "--font-great-vibes",
+  subsets: ["latin"],
+  weight: ["400"],
+});
+
 const montserrat = Montserrat({
   variable: "--font-montserrat",
   subsets: ["latin"],
@@ -71,7 +77,7 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=Roboto+Condensed:wght@700&display=swap" rel="stylesheet" />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${robotoCondensed.variable} ${inter.variable} ${bebasNeue.variable} ${dancingScript.variable} ${montserrat.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${robotoCondensed.variable} ${inter.variable} ${bebasNeue.variable} ${dancingScript.variable} ${greatVibes.variable} ${montserrat.variable} antialiased`}
       >
         <ToastProvider>
           <AppLayoutWrapper>{children}</AppLayoutWrapper>

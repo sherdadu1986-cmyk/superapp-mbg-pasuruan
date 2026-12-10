@@ -12,9 +12,11 @@ import {
   FileImage,
   Image as ImageIcon,
   Layers,
+  Lock,
   Plus,
   RotateCcw,
-  Sparkles,
+  Share2,
+  ShieldCheck,
   Trash2,
   Upload,
   Utensils,
@@ -23,11 +25,13 @@ import {
 import PamfletPosterCanvas, {
   formatTanggalBadgeIndonesia,
   GiziValues,
+  LOCKED_INSTITUTION_LINE1,
+  LOCKED_INSTITUTION_LINE2,
   PamfletMenuData,
 } from '@/components/ahli-gizi/PamfletPosterCanvas'
 import { useToast } from '@/components/toast'
 
-const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v1'
+const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v2'
 
 function getJakartaTodayIso(): string {
   try {
@@ -44,7 +48,6 @@ function getJakartaTodayIso(): string {
 
 function createDefaultDraft(): PamfletMenuData {
   return {
-    sppgTitle: 'SATUAN PELAYANAN PEMENUHAN GIZI KIDULDALEM',
     logoUrl: '/logo-bgn.png',
     tanggal: getJakartaTodayIso(),
     foodPhotoUrl: '/menu-today.png',
@@ -52,7 +55,7 @@ function createDefaultDraft(): PamfletMenuData {
     foodPhotoPosX: 0,
     foodPhotoPosY: 0,
     watermarkUrl: '',
-    watermarkOpacity: 0.12,
+    watermarkOpacity: 0.1,
     menuItems: [
       'Nasi',
       'Ayam Suir Kecap',
@@ -71,6 +74,15 @@ function createDefaultDraft(): PamfletMenuData {
       protein: '24.8',
       lemak: '19.0',
       karbohidrat: '102.5',
+    },
+    socials: {
+      instagram: { enabled: true, handle: '@sppg.wonorejo' },
+      tiktok: { enabled: true, handle: '@sppg.wonorejo' },
+      socialOther: {
+        enabled: true,
+        platform: 'youtube',
+        handle: 'SPPG Wonorejo',
+      },
     },
   }
 }
@@ -147,7 +159,6 @@ export default function AhliGiziPamfletPage() {
         const parsed = JSON.parse(raw) as Partial<PamfletMenuData>
         const defaults = createDefaultDraft()
         setData({
-          sppgTitle: parsed.sppgTitle ?? defaults.sppgTitle,
           logoUrl: parsed.logoUrl || defaults.logoUrl,
           tanggal: parsed.tanggal || defaults.tanggal,
           foodPhotoUrl: parsed.foodPhotoUrl || defaults.foodPhotoUrl,
@@ -161,7 +172,7 @@ export default function AhliGiziPamfletPage() {
           watermarkOpacity:
             typeof parsed.watermarkOpacity === 'number'
               ? parsed.watermarkOpacity
-              : 0.12,
+              : 0.1,
           menuItems:
             Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0
               ? parsed.menuItems
@@ -180,6 +191,36 @@ export default function AhliGiziPamfletPage() {
             karbohidrat:
               parsed.porsiBesar?.karbohidrat ?? defaults.porsiBesar.karbohidrat,
           },
+          socials: {
+            instagram: {
+              enabled:
+                parsed.socials?.instagram?.enabled ??
+                defaults.socials.instagram.enabled,
+              handle:
+                parsed.socials?.instagram?.handle ??
+                defaults.socials.instagram.handle,
+            },
+            tiktok: {
+              enabled:
+                parsed.socials?.tiktok?.enabled ??
+                defaults.socials.tiktok.enabled,
+              handle:
+                parsed.socials?.tiktok?.handle ??
+                defaults.socials.tiktok.handle,
+            },
+            socialOther: {
+              enabled:
+                parsed.socials?.socialOther?.enabled ??
+                defaults.socials.socialOther.enabled,
+              platform:
+                parsed.socials?.socialOther?.platform === 'facebook'
+                  ? 'facebook'
+                  : 'youtube',
+              handle:
+                parsed.socials?.socialOther?.handle ??
+                defaults.socials.socialOther.handle,
+            },
+          },
         })
         setDraftStatus('Draft terakhir dimuat')
       }
@@ -197,7 +238,6 @@ export default function AhliGiziPamfletPage() {
       localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(data))
       setDraftStatus('Tersimpan otomatis di browser')
     } catch {
-      // Fallback if uploaded images exceed localStorage quota: save text/structure draft
       try {
         const lightDraft: PamfletMenuData = {
           ...data,
@@ -261,9 +301,9 @@ export default function AhliGiziPamfletPage() {
       }))
       showToast(
         field === 'logoUrl'
-          ? 'Logo SPPG berhasil diperbarui'
+          ? 'Logo BGN berhasil diperbarui'
           : field === 'watermarkUrl'
-            ? 'Watermark background terpasang'
+            ? 'Watermark dapur terpasang'
             : 'Foto menu makanan berhasil diunggah',
         'success'
       )
@@ -357,11 +397,11 @@ export default function AhliGiziPamfletPage() {
         height: 675,
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: '#FAF6EE',
+        backgroundColor: '#FFFDF7',
         skipAutoScale: true,
       }
 
-      // Warm-up render pass so local images/fonts are fully embedded before final download
+      // Warm-up pass ensures local webfonts & embedded images serialize crisply
       await toPng(node, commonOptions)
 
       const dataUrl =
@@ -413,7 +453,7 @@ export default function AhliGiziPamfletPage() {
                 </span>
               </div>
               <p className="text-sm text-slate-600 mt-0.5">
-                Buat poster informasi menu &amp; nilai gizi harian SPPG siap publikasi dalam hitungan detik.
+                Generator resmi pamflet menu &amp; nilai gizi {LOCKED_INSTITUTION_LINE2}.
               </p>
             </div>
           </div>
@@ -454,36 +494,80 @@ export default function AhliGiziPamfletPage() {
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* LEFT PANEL: FORM INPUT */}
           <div ref={formSectionRef} className="xl:col-span-6 space-y-5">
-            {/* 1. Kop Satuan SPPG & Tanggal */}
+            {/* 1. Kop Instansi Paten & Tanggal */}
             <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                <Sparkles size={18} className="text-amber-600" />
-                <h2 className="text-base font-bold text-slate-900">
-                  1. Identitas Satuan SPPG &amp; Tanggal Menu
-                </h2>
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-slate-800" />
+                  <h2 className="text-base font-bold text-slate-900">
+                    1. Kop Instansi Resmi &amp; Tanggal Menu
+                  </h2>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200">
+                  <Lock size={11} />
+                  Terkunci Paten
+                </span>
+              </div>
+
+              {/* Read-only Locked Institutional Identity */}
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center gap-3">
+                <div className="w-11 h-11 rounded-full border border-slate-200 bg-white p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                  <img
+                    src={data.logoUrl || '/logo-bgn.png'}
+                    alt="Logo BGN"
+                    className="w-full h-full object-contain rounded-full"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-amber-700">
+                    {LOCKED_INSTITUTION_LINE1}
+                  </p>
+                  <p className="text-sm font-extrabold uppercase text-slate-900 truncate">
+                    {LOCKED_INSTITUTION_LINE2}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 shrink-0">
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadImage(e.target.files?.[0], 'logoUrl')
+                      e.target.value = ''
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Upload size={13} />
+                    Ganti Logo
+                  </button>
+                  {data.logoUrl !== '/logo-bgn.png' ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setData((prev) => ({
+                          ...prev,
+                          logoUrl: '/logo-bgn.png',
+                        }))
+                      }
+                      className="inline-flex items-center px-2 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                  Judul Satuan SPPG (Header Poster)
+                  Tanggal Menu
                 </label>
-                <input
-                  type="text"
-                  value={data.sppgTitle}
-                  onChange={(e) =>
-                    setData((prev) => ({ ...prev, sppgTitle: e.target.value }))
-                  }
-                  placeholder="SATUAN PELAYANAN PEMENUHAN GIZI KIDULDALEM"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                    Tanggal Menu
-                  </label>
-                  <div className="relative">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="relative flex-1">
                     <Calendar
                       size={16}
                       className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -494,79 +578,30 @@ export default function AhliGiziPamfletPage() {
                       onChange={(e) =>
                         setData((prev) => ({ ...prev, tanggal: e.target.value }))
                       }
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-600"
                     />
                   </div>
-                  <p className="text-xs text-slate-500 mt-1.5">
-                    Tampil di badge navy:{' '}
-                    <span className="font-bold text-slate-800">
+                  <div className="px-3.5 py-2 rounded-xl bg-[#0F172A] text-white border-l-4 border-amber-400 text-xs font-semibold shrink-0">
+                    Preview Badge:{' '}
+                    <span className="font-extrabold text-amber-300">
                       {tanggalBadge.hari}, {tanggalBadge.tanggal}
                     </span>
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1.5">
-                    Logo BGN / Satuan (Pojok Kiri Atas)
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-full border border-slate-200 bg-slate-50 p-1 flex items-center justify-center shrink-0 overflow-hidden">
-                      <img
-                        src={data.logoUrl || '/logo-bgn.png'}
-                        alt="Logo Preview"
-                        className="w-full h-full object-contain rounded-full"
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        ref={logoInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          handleUploadImage(e.target.files?.[0], 'logoUrl')
-                          e.target.value = ''
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => logoInputRef.current?.click()}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        <Upload size={14} />
-                        Ganti Logo
-                      </button>
-                      {data.logoUrl !== '/logo-bgn.png' ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setData((prev) => ({
-                              ...prev,
-                              logoUrl: '/logo-bgn.png',
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                        >
-                          Default BGN
-                        </button>
-                      ) : null}
-                    </div>
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 2. Foto Ompreng & Watermark Background */}
+            {/* 2. Foto Ompreng (4:3 Landscape) & Watermark Dapur */}
             <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
               <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                 <Camera size={18} className="text-emerald-600" />
                 <h2 className="text-base font-bold text-slate-900">
-                  2. Foto Menu Makanan (Ompreng) &amp; Watermark
+                  2. Foto Menu Makanan (Ompreng 4:3) &amp; Watermark
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-[128px_1fr] gap-4 items-start">
-                <div className="w-32 h-32 rounded-2xl bg-[#FDE08D] p-1.5 border border-amber-300 shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
+              <div className="grid grid-cols-1 sm:grid-cols-[160px_1fr] gap-4 items-start">
+                <div className="w-40 aspect-[4/3] rounded-2xl bg-[#FDE08D] p-1.5 border border-amber-300 shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
                   <div className="w-full h-full rounded-xl overflow-hidden bg-white">
                     <img
                       src={data.foodPhotoUrl || '/menu-today.png'}
@@ -623,7 +658,7 @@ export default function AhliGiziPamfletPage() {
                     <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                       <span className="inline-flex items-center gap-1">
                         <ZoomIn size={13} />
-                        Atur Framing / Crop Foto
+                        Atur Zoom &amp; Geser X/Y
                       </span>
                       <button
                         type="button"
@@ -697,16 +732,16 @@ export default function AhliGiziPamfletPage() {
                 </div>
               </div>
 
-              {/* Watermark Background Upload (Optional) */}
+              {/* Watermark Background Upload (Optional, 8-12%) */}
               <div className="pt-3 border-t border-slate-100">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5">
                       <Layers size={14} className="text-slate-500" />
-                      Foto Watermark Background (Opsional)
+                      Tekstur Watermark Dapur (Opsional)
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      Menambahkan latar foto samar (opacity 10–15%) di belakang poster.
+                      Latar foto dapur transparan halus (opacity 8–12%) di belakang poster.
                     </p>
                   </div>
 
@@ -747,12 +782,12 @@ export default function AhliGiziPamfletPage() {
                 {data.watermarkUrl ? (
                   <div className="mt-2.5 flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
                     <span className="text-xs font-medium text-slate-700 shrink-0">
-                      Opacity Watermark: {Math.round(data.watermarkOpacity * 100)}%
+                      Opacity: {Math.round(data.watermarkOpacity * 100)}%
                     </span>
                     <input
                       type="range"
                       min={0.05}
-                      max={0.25}
+                      max={0.18}
                       step={0.01}
                       value={data.watermarkOpacity}
                       onChange={(e) =>
@@ -776,7 +811,7 @@ export default function AhliGiziPamfletPage() {
                     3. Daftar Item Menu
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Otomatis ditampilkan sebagai kapsul kuning di sebelah kanan foto makanan.
+                    Tampil sebagai kapsul bernomor urut di sisi kanan foto ompreng.
                   </p>
                 </div>
                 <button
@@ -792,7 +827,7 @@ export default function AhliGiziPamfletPage() {
               <div className="space-y-2.5">
                 {data.menuItems.map((item, idx) => (
                   <div key={idx} className="flex items-center gap-2">
-                    <span className="w-7 h-7 rounded-lg bg-[#FDE08D] text-slate-900 text-xs font-extrabold flex items-center justify-center shrink-0 border border-amber-300">
+                    <span className="w-7 h-7 rounded-full bg-[#0F172A] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <input
@@ -834,11 +869,190 @@ export default function AhliGiziPamfletPage() {
               </div>
             </section>
 
-            {/* 4. Tabel Nilai Gizi (2 Kolom) */}
+            {/* 4. Akun Media Sosial */}
+            <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3.5">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <Share2 size={18} className="text-amber-600" />
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    4. Akun Media Sosial
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Centang kanal yang ingin ditampilkan pada footer bar bagian paling bawah poster.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {/* Instagram */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <label className="inline-flex items-center gap-2 min-w-[130px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={data.socials.instagram.enabled}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          socials: {
+                            ...prev.socials,
+                            instagram: {
+                              ...prev.socials.instagram,
+                              enabled: e.target.checked,
+                            },
+                          },
+                        }))
+                      }
+                      className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-slate-800">
+                      Instagram
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!data.socials.instagram.enabled}
+                    value={data.socials.instagram.handle}
+                    onChange={(e) =>
+                      setData((prev) => ({
+                        ...prev,
+                        socials: {
+                          ...prev.socials,
+                          instagram: {
+                            ...prev.socials.instagram,
+                            handle: e.target.value,
+                          },
+                        },
+                      }))
+                    }
+                    placeholder="@sppg.wonorejo"
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+                  />
+                </div>
+
+                {/* TikTok */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <label className="inline-flex items-center gap-2 min-w-[130px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={data.socials.tiktok.enabled}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          socials: {
+                            ...prev.socials,
+                            tiktok: {
+                              ...prev.socials.tiktok,
+                              enabled: e.target.checked,
+                            },
+                          },
+                        }))
+                      }
+                      className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-slate-800">
+                      TikTok
+                    </span>
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!data.socials.tiktok.enabled}
+                    value={data.socials.tiktok.handle}
+                    onChange={(e) =>
+                      setData((prev) => ({
+                        ...prev,
+                        socials: {
+                          ...prev.socials,
+                          tiktok: {
+                            ...prev.socials.tiktok,
+                            handle: e.target.value,
+                          },
+                        },
+                      }))
+                    }
+                    placeholder="@sppg.wonorejo"
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+                  />
+                </div>
+
+                {/* Facebook / YouTube */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="flex items-center justify-between sm:justify-start gap-2 min-w-[130px]">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={data.socials.socialOther.enabled}
+                        onChange={(e) =>
+                          setData((prev) => ({
+                            ...prev,
+                            socials: {
+                              ...prev.socials,
+                              socialOther: {
+                                ...prev.socials.socialOther,
+                                enabled: e.target.checked,
+                              },
+                            },
+                          }))
+                        }
+                        className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
+                      />
+                      <span className="text-xs font-bold text-slate-800">
+                        FB / YT
+                      </span>
+                    </label>
+
+                    <select
+                      value={data.socials.socialOther.platform}
+                      disabled={!data.socials.socialOther.enabled}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          socials: {
+                            ...prev.socials,
+                            socialOther: {
+                              ...prev.socials.socialOther,
+                              platform:
+                                e.target.value === 'facebook'
+                                  ? 'facebook'
+                                  : 'youtube',
+                            },
+                          },
+                        }))
+                      }
+                      className="text-[11px] font-bold px-2 py-1 rounded-md border border-slate-300 bg-white text-slate-800"
+                    >
+                      <option value="youtube">YouTube</option>
+                      <option value="facebook">Facebook</option>
+                    </select>
+                  </div>
+
+                  <input
+                    type="text"
+                    disabled={!data.socials.socialOther.enabled}
+                    value={data.socials.socialOther.handle}
+                    onChange={(e) =>
+                      setData((prev) => ({
+                        ...prev,
+                        socials: {
+                          ...prev.socials,
+                          socialOther: {
+                            ...prev.socials.socialOther,
+                            handle: e.target.value,
+                          },
+                        },
+                      }))
+                    }
+                    placeholder="SPPG Wonorejo"
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 5. Tabel Nilai Gizi (2 Kolom) */}
             <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h2 className="text-base font-bold text-slate-900">
-                  4. Nilai Gizi per Porsi (2 Kolom)
+                  5. Nilai Gizi per Porsi (2 Kolom)
                 </h2>
                 <p className="text-xs text-slate-500">
                   Isi kandungan gizi untuk Porsi Kecil (Balita/PAUD/SD Kls 1–3) dan Porsi Besar (SD Kls 4–6/SMP/SMA/Bumil/Busui).
@@ -864,11 +1078,11 @@ export default function AhliGiziPamfletPage() {
                     key={group.key}
                     className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50/50"
                   >
-                    <div className="bg-[#1E293B] text-white px-3.5 py-2.5 flex items-center justify-between">
+                    <div className="bg-[#0F172A] text-white px-3.5 py-2.5 flex items-center justify-between">
                       <span className="text-xs font-extrabold uppercase tracking-wider">
                         {group.title}
                       </span>
-                      <span className="text-[10px] text-[#FDE08D] font-semibold">
+                      <span className="text-[10px] text-amber-300 font-semibold">
                         {group.badge}
                       </span>
                     </div>
@@ -946,7 +1160,7 @@ export default function AhliGiziPamfletPage() {
                     type="button"
                     onClick={() => handleExport('jpg')}
                     disabled={isExporting !== null}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     <Download size={15} />
                     {isExporting === 'jpg' ? 'Memproses...' : 'Download JPG'}
