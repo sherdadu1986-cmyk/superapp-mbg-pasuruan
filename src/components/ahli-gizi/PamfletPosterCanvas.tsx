@@ -688,11 +688,11 @@ export default function PamfletPosterCanvas({
         </div>
       </div>
 
-      {/* 3. VERTICAL CENTERED TRAY PHOTO (LANDSCAPE 16:11) + 2-ROW MENU PILLS BELOW */}
+      {/* 3. VERTICAL CENTERED TRAY PHOTO (420x265 FIXED) + LOCKED 2-ROW MENU PILLS BELOW */}
       <div className="relative z-20 px-5 flex flex-col items-center">
-        {/* Centered Landscape Tray Frame (w-[78%] mx-auto) */}
-        <div className="w-[78%] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 shadow-md border border-amber-200/70">
-          <div className="relative w-full aspect-[16/11] rounded-2xl overflow-hidden bg-slate-100">
+        {/* Centered Landscape Tray Frame (w-[420px] h-[265px]) */}
+        <div className="w-[420px] h-[265px] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 shadow-md border border-amber-200/70 shrink-0">
+          <div className="relative w-full h-full rounded-2xl overflow-hidden bg-slate-100">
             <img
               src={data.foodPhotoUrl || '/menu-today.png'}
               alt="Foto Ompreng Menu Makanan"
@@ -705,42 +705,63 @@ export default function PamfletPosterCanvas({
           </div>
         </div>
 
-        {/* Menu Condiments Stacked in Centered Rows Directly Below Photo */}
-        <div
-          className={`flex flex-wrap justify-center max-w-[92%] mx-auto ${
-            denseItems ? 'gap-1 mt-1.5' : 'gap-1.5 mt-2'
-          }`}
-        >
-          {(visibleItems.length > 0 ? visibleItems : ['Menu Harian SPPG']).map(
-            (item, idx) => (
-              <div
-                key={`${idx}-${item}`}
-                className={`bg-white rounded-full shadow-sm border border-slate-100 inline-flex items-center gap-1.5 ${
-                  denseItems ? 'px-2.5 py-0.5' : 'px-3 py-1'
+        {/* Menu Condiments Locked 2 Rows Below Photo (3 top + 2 bottom for 5 items) */}
+        {(() => {
+          const pills =
+            visibleItems.length > 0 ? visibleItems : ['Menu Harian SPPG']
+          const renderPill = (item: string, idx: number) => (
+            <div
+              key={`${idx}-${item}`}
+              className={`bg-white rounded-full shadow-sm border border-slate-100 inline-flex items-center gap-1.5 ${
+                denseItems ? 'px-2.5 py-0.5' : 'px-3 py-1'
+              }`}
+            >
+              <span
+                className={`bg-[#FEF3C7] text-[#B45309] rounded-full flex items-center justify-center shrink-0 ${
+                  denseItems ? 'w-4 h-4' : 'w-5 h-5'
                 }`}
               >
-                <span
-                  className={`bg-[#FEF3C7] text-[#B45309] rounded-full flex items-center justify-center shrink-0 ${
-                    denseItems ? 'w-4 h-4' : 'w-5 h-5'
-                  }`}
-                >
-                  <MenuCategoryLineIcon index={idx} />
-                </span>
-                <span
-                  className={`font-bold text-slate-800 whitespace-nowrap leading-none ${
-                    denseItems ? 'text-[10px]' : 'text-[11px]'
-                  }`}
-                >
-                  {item}
-                </span>
+                <MenuCategoryLineIcon index={idx} />
+              </span>
+              <span
+                className={`font-bold text-slate-800 whitespace-nowrap leading-none ${
+                  denseItems ? 'text-[10px]' : 'text-[11px]'
+                }`}
+              >
+                {item}
+              </span>
+            </div>
+          )
+
+          if (pills.length === 5) {
+            return (
+              <div className="max-w-[460px] mx-auto mt-2 flex flex-col items-center gap-1.5">
+                <div className="flex flex-wrap justify-center gap-2">
+                  {pills.slice(0, 3).map((item, idx) => renderPill(item, idx))}
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {pills
+                    .slice(3, 5)
+                    .map((item, idx) => renderPill(item, idx + 3))}
+                </div>
               </div>
             )
-          )}
-        </div>
+          }
+
+          return (
+            <div
+              className={`max-w-[460px] mx-auto flex flex-wrap justify-center ${
+                denseItems ? 'gap-1.5 mt-1.5' : 'gap-2 mt-2'
+              }`}
+            >
+              {pills.map((item, idx) => renderPill(item, idx))}
+            </div>
+          )
+        })()}
       </div>
 
       {/* 4. SIDE-BY-SIDE NUTRITION CARDS */}
-      <div className="relative z-20 px-5">
+      <div className="relative z-20 px-6">
         <div className="grid grid-cols-2 gap-3.5">
           <NutritionCard
             title="Porsi Kecil"

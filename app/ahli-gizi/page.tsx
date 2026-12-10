@@ -362,6 +362,8 @@ export default function AhliGiziPamfletPage() {
     const commonOptions = {
       width: 540,
       height: 675,
+      canvasWidth: 540,
+      canvasHeight: 675,
       pixelRatio: 2,
       cacheBust: true,
       backgroundColor: '#FFFFFF',
@@ -935,7 +937,7 @@ export default function AhliGiziPamfletPage() {
             ref={previewSectionRef}
             className="xl:col-span-6 space-y-5"
           >
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-2 sm:p-5 shadow-sm space-y-4">
               {/* Preview Toolbar + Download Actions */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
@@ -978,7 +980,7 @@ export default function AhliGiziPamfletPage() {
               {/* Scaled 4:5 Poster Viewport */}
               <div
                 ref={previewContainerRef}
-                className="w-full flex justify-center bg-slate-100/90 rounded-2xl p-3 sm:p-4 border border-slate-200/80"
+                className="w-full flex justify-center bg-slate-100/90 rounded-2xl p-2 sm:p-4 border border-slate-200/80"
               >
                 <div
                   style={{
