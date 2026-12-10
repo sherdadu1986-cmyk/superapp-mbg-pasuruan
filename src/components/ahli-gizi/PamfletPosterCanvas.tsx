@@ -216,8 +216,8 @@ function CornerWavesSvg() {
   return (
     <>
       <svg
-        width="104"
-        height="64"
+        width="76"
+        height="56"
         viewBox="0 0 148 92"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -233,8 +233,8 @@ function CornerWavesSvg() {
       </svg>
 
       <svg
-        width="104"
-        height="64"
+        width="76"
+        height="56"
         viewBox="0 0 148 92"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -257,8 +257,8 @@ function MenuCategoryLineIcon({ index }: { index: number }) {
   if (slot === 0) {
     return (
       <svg
-        width="12"
-        height="12"
+        width="15"
+        height="15"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -277,8 +277,8 @@ function MenuCategoryLineIcon({ index }: { index: number }) {
   if (slot === 1) {
     return (
       <svg
-        width="12"
-        height="12"
+        width="15"
+        height="15"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -295,8 +295,8 @@ function MenuCategoryLineIcon({ index }: { index: number }) {
   if (slot === 2) {
     return (
       <svg
-        width="12"
-        height="12"
+        width="15"
+        height="15"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -313,8 +313,8 @@ function MenuCategoryLineIcon({ index }: { index: number }) {
   if (slot === 3) {
     return (
       <svg
-        width="12"
-        height="12"
+        width="15"
+        height="15"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -331,8 +331,8 @@ function MenuCategoryLineIcon({ index }: { index: number }) {
   }
   return (
     <svg
-      width="12"
-      height="12"
+      width="15"
+      height="15"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -355,8 +355,8 @@ function NutritionIcon({
   if (type === 'energi') {
     return (
       <svg
-        width="10"
-        height="10"
+        width="12"
+        height="12"
         viewBox="0 0 24 24"
         fill="currentColor"
         aria-hidden="true"
@@ -368,8 +368,8 @@ function NutritionIcon({
   if (type === 'protein') {
     return (
       <svg
-        width="10"
-        height="10"
+        width="12"
+        height="12"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -386,8 +386,8 @@ function NutritionIcon({
   if (type === 'lemak') {
     return (
       <svg
-        width="10"
-        height="10"
+        width="12"
+        height="12"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -409,8 +409,8 @@ function NutritionIcon({
   if (type === 'serat') {
     return (
       <svg
-        width="10"
-        height="10"
+        width="12"
+        height="12"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -426,8 +426,8 @@ function NutritionIcon({
   }
   return (
     <svg
-      width="10"
-      height="10"
+      width="12"
+      height="12"
       viewBox="0 0 24 24"
       fill="currentColor"
       aria-hidden="true"
@@ -440,8 +440,8 @@ function NutritionIcon({
 function InstagramIcon() {
   return (
     <svg
-      width="11"
-      height="11"
+      width="13"
+      height="13"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -460,8 +460,8 @@ function InstagramIcon() {
 function TikTokIcon() {
   return (
     <svg
-      width="11"
-      height="11"
+      width="13"
+      height="13"
       viewBox="0 0 24 24"
       fill="currentColor"
       aria-hidden="true"
@@ -500,11 +500,11 @@ function NutritionCard({
 
   return (
     <div className="rounded-2xl overflow-hidden shadow-sm border border-slate-100 bg-white">
-      <div className="bg-[#16213E] text-white px-3.5 py-1.5 flex items-center gap-2 font-bold text-[11.5px]">
+      <div className="bg-[#16213E] text-white px-3.5 py-2 flex items-center gap-2 font-extrabold text-[14px]">
         {variant === 'kecil' ? (
           <svg
-            width="13"
-            height="13"
+            width="15"
+            height="15"
             viewBox="0 0 24 24"
             fill="#FBBF24"
             aria-hidden="true"
@@ -514,8 +514,8 @@ function NutritionCard({
           </svg>
         ) : (
           <svg
-            width="13"
-            height="13"
+            width="15"
+            height="15"
             viewBox="0 0 24 24"
             fill="#FBBF24"
             aria-hidden="true"
@@ -527,14 +527,14 @@ function NutritionCard({
         <span>{title}</span>
       </div>
 
-      <div className="px-3 py-1 space-y-0.5">
+      <div className="px-3 py-1.5 space-y-1.5">
         {rows.map((row) => (
           <div
             key={row.key}
-            className="grid grid-cols-[16px_68px_8px_1fr] items-center gap-1 py-[1px] text-[10px] leading-tight"
+            className="grid grid-cols-[20px_78px_8px_1fr] items-center gap-1 text-[12.5px] leading-none"
           >
             <span
-              className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
                 row.key === 'serat'
                   ? 'bg-emerald-100 text-emerald-700'
                   : 'bg-[#FEF3C7] text-[#D97706]'
@@ -542,9 +542,9 @@ function NutritionCard({
             >
               <NutritionIcon type={row.key} />
             </span>
-            <span className="font-semibold text-slate-600">{row.label}</span>
+            <span className="font-semibold text-slate-700">{row.label}</span>
             <span className="font-semibold text-slate-400 text-center">:</span>
-            <span className="font-extrabold text-[#111827] text-right tabular-nums whitespace-nowrap">
+            <span className="font-extrabold text-slate-900 text-right tabular-nums whitespace-nowrap">
               {row.val} {row.unit}
             </span>
           </div>
@@ -598,9 +598,9 @@ export default function PamfletPosterCanvas({
       <CornerWavesSvg />
 
       {/* 1. TOP HEADER (LOCKED BGN + SPPG | TOP-RIGHT DATE PILL) */}
-      <header className="relative z-20 px-5 pt-3 flex items-center justify-between gap-3">
+      <header className="relative z-20 px-4 pt-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-white shadow-xs ring-1 ring-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-10 h-10 rounded-full bg-white shadow-xs ring-1 ring-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src={data.logoUrl || '/logo-bgn.png'}
               alt="Logo Badan Gizi Nasional"
@@ -608,17 +608,17 @@ export default function PamfletPosterCanvas({
             />
           </div>
           <div className="border-l-2 border-slate-800 pl-2.5 min-w-0">
-            <p className="text-[9px] font-bold tracking-wider text-slate-600 uppercase leading-none">
+            <p className="text-[11px] font-bold tracking-wider text-slate-600 uppercase leading-none">
               {LOCKED_INSTITUTION_LINE1}
             </p>
-            <p className="text-[10.5px] font-extrabold text-[#111827] leading-tight uppercase mt-0.5">
+            <p className="text-[13.5px] font-extrabold text-[#111827] leading-tight uppercase mt-0.5">
               {LOCKED_INSTITUTION_LINE2}
             </p>
           </div>
         </div>
 
         {/* Top-Right Date Pill */}
-        <div className="bg-white shadow-sm border border-slate-100 rounded-full px-3 py-1 inline-flex items-center gap-1.5 shrink-0">
+        <div className="bg-white shadow-sm border border-slate-100 rounded-full px-3.5 py-1.5 inline-flex items-center gap-2 shrink-0">
           <span className="w-4 h-4 rounded-full bg-[#1E293B] text-white flex items-center justify-center shrink-0">
             <svg
               width="9"
@@ -637,16 +637,16 @@ export default function PamfletPosterCanvas({
               <line x1="3" x2="21" y1="10" y2="10" />
             </svg>
           </span>
-          <span className="text-[10.5px] font-bold text-slate-800 whitespace-nowrap">
+          <span className="text-[12px] font-bold text-slate-800 whitespace-nowrap">
             {hari}, {tanggal}
           </span>
         </div>
       </header>
 
       {/* 2. CENTERED SINGLE-LINE "Today's Menu" + TAGLINE BELOW */}
-      <div className="relative z-20 px-5 pt-1 flex flex-col items-center text-center">
+      <div className="relative z-20 px-4 pt-0.5 flex flex-col items-center text-center">
         <div className="inline-flex items-baseline justify-center gap-2.5">
-          <span className="text-[38px] leading-none font-extrabold tracking-tight text-[#111827]">
+          <span className="text-[42px] leading-none font-extrabold tracking-tight text-[#111827]">
             Today&apos;s
           </span>
 
@@ -681,13 +681,13 @@ export default function PamfletPosterCanvas({
               />
             </svg>
 
-            <span className="text-[38px] leading-none font-extrabold italic text-[#F59E0B] pr-1">
+            <span className="text-[42px] leading-none font-extrabold italic text-[#F59E0B] pr-1">
               Menu
             </span>
 
             <svg
-              width="106"
-              height="9"
+              width="124"
+              height="8"
               viewBox="0 0 136 12"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -697,7 +697,7 @@ export default function PamfletPosterCanvas({
               <path
                 d="M4 8.5C40 2.5 96 2.5 132 8"
                 stroke="#F59E0B"
-                strokeWidth="4.5"
+                strokeWidth="4"
                 strokeLinecap="round"
               />
             </svg>
@@ -705,19 +705,19 @@ export default function PamfletPosterCanvas({
         </div>
 
         {/* Centered Tagline Below Title */}
-        <div className="mt-1 inline-flex items-center justify-center gap-2.5">
+        <div className="mt-0.5 inline-flex items-center justify-center gap-2.5">
           <span className="h-px w-8 bg-slate-300/90" />
-          <p className="text-[11px] italic font-medium text-slate-600 tracking-wide">
+          <p className="text-[13px] italic font-semibold text-slate-600 tracking-wide leading-tight">
             Gizi Sehat, Generasi Kuat
           </p>
           <span className="h-px w-8 bg-slate-300/90" />
         </div>
       </div>
 
-      {/* 3. VERTICAL CENTERED TRAY PHOTO (420x265 FIXED) + LOCKED 2-ROW MENU PILLS BELOW */}
-      <div className="relative z-20 px-5 flex flex-col items-center">
-        {/* Centered Landscape Tray Frame (w-[420px] h-[265px]) */}
-        <div className="w-[420px] h-[265px] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 shadow-md border border-amber-200/70 shrink-0">
+      {/* 3. VERTICAL CENTERED TRAY PHOTO (440x240 FIXED) + LOCKED 2-ROW MENU PILLS BELOW */}
+      <div className="relative z-20 px-3 flex flex-col items-center">
+        {/* Centered Landscape Tray Frame (w-[440px] h-[240px]) */}
+        <div className="w-[440px] h-[240px] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 shadow-md border border-amber-200/70 shrink-0">
           <div className="relative w-full h-full rounded-2xl overflow-hidden bg-slate-100">
             <img
               src={data.foodPhotoUrl || '/menu-today.png'}
@@ -731,27 +731,27 @@ export default function PamfletPosterCanvas({
           </div>
         </div>
 
-        {/* Menu Condiments Locked 2 Rows Below Photo (3 top + 2 bottom for 5 items) */}
+        {/* Menu Condiments Locked 2 Rows Below Photo */}
         {(() => {
           const pills =
             visibleItems.length > 0 ? visibleItems : ['Menu Harian SPPG']
           const renderPill = (item: string, idx: number) => (
             <div
               key={`${idx}-${item}`}
-              className={`bg-white rounded-full shadow-sm border border-slate-100 inline-flex items-center gap-1.5 ${
-                denseItems ? 'px-2.5 py-0.5' : 'px-3 py-1'
+              className={`bg-white rounded-full shadow-sm border border-slate-100 inline-flex items-center gap-2 ${
+                denseItems ? 'px-3 py-1' : 'px-4 py-2'
               }`}
             >
               <span
                 className={`bg-[#FEF3C7] text-[#B45309] rounded-full flex items-center justify-center shrink-0 ${
-                  denseItems ? 'w-4 h-4' : 'w-5 h-5'
+                  denseItems ? 'w-5 h-5' : 'w-7 h-7'
                 }`}
               >
                 <MenuCategoryLineIcon index={idx} />
               </span>
               <span
-                className={`font-bold text-slate-800 whitespace-nowrap leading-none ${
-                  denseItems ? 'text-[10px]' : 'text-[11px]'
+                className={`font-bold text-slate-900 whitespace-nowrap leading-none ${
+                  denseItems ? 'text-[11px]' : 'text-[13px]'
                 }`}
               >
                 {item}
@@ -761,7 +761,7 @@ export default function PamfletPosterCanvas({
 
           if (pills.length === 5) {
             return (
-              <div className="max-w-[460px] mx-auto mt-2 flex flex-col items-center gap-1.5">
+              <div className="max-w-[490px] mx-auto mt-1.5 flex flex-col items-center gap-1.5">
                 <div className="flex flex-wrap justify-center gap-2">
                   {pills.slice(0, 3).map((item, idx) => renderPill(item, idx))}
                 </div>
@@ -776,8 +776,8 @@ export default function PamfletPosterCanvas({
 
           return (
             <div
-              className={`max-w-[460px] mx-auto flex flex-wrap justify-center ${
-                denseItems ? 'gap-1.5 mt-1.5' : 'gap-2 mt-2'
+              className={`max-w-[490px] mx-auto flex flex-wrap justify-center ${
+                denseItems ? 'gap-1.5 mt-1.5' : 'gap-2 mt-1.5'
               }`}
             >
               {pills.map((item, idx) => renderPill(item, idx))}
@@ -803,21 +803,21 @@ export default function PamfletPosterCanvas({
       </div>
 
       {/* 5. LOCKED SOCIAL MEDIA BAR (INSTAGRAM & TIKTOK ONLY) */}
-      <footer className="relative z-20 px-12 pb-3 pt-0.5 flex items-center justify-center gap-6 min-h-[28px]">
-        <div className="inline-flex items-center gap-1.5">
-          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
+      <footer className="relative z-20 px-12 pb-2 pt-0.5 flex items-center justify-center gap-5 min-h-[30px]">
+        <div className="inline-flex items-center gap-2">
+          <span className="w-6 h-6 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
             <InstagramIcon />
           </span>
-          <span className="text-[10.5px] font-bold text-[#111827] tracking-tight whitespace-nowrap">
+          <span className="text-[13px] font-extrabold text-[#111827] tracking-tight whitespace-nowrap">
             {LOCKED_SOCIAL_HANDLE}
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-1.5">
-          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
+        <div className="inline-flex items-center gap-2">
+          <span className="w-6 h-6 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
             <TikTokIcon />
           </span>
-          <span className="text-[10.5px] font-bold text-[#111827] tracking-tight whitespace-nowrap">
+          <span className="text-[13px] font-extrabold text-[#111827] tracking-tight whitespace-nowrap">
             {LOCKED_SOCIAL_HANDLE}
           </span>
         </div>

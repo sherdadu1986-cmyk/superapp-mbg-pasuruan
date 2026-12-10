@@ -418,7 +418,7 @@ export default function AhliGiziPamfletPage() {
 
   return (
     <div className="min-h-screen bg-slate-50/70 pb-14">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <div className="max-w-[1440px] mx-auto px-2 sm:px-6 lg:px-8 pt-4 sm:pt-6">
         {/* Page Header */}
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
@@ -942,9 +942,9 @@ export default function AhliGiziPamfletPage() {
             ref={previewSectionRef}
             className="xl:col-span-6 space-y-5"
           >
-            <div className="bg-white border border-slate-200 rounded-2xl p-2 sm:p-5 shadow-sm space-y-4">
+            <div className="bg-white border border-slate-200 rounded-2xl px-1 py-2 sm:p-5 shadow-sm space-y-3 sm:space-y-4">
               {/* Preview Toolbar + Download Actions */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="px-2 sm:px-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <FileImage size={18} className="text-emerald-600" />
@@ -985,7 +985,7 @@ export default function AhliGiziPamfletPage() {
               {/* Scaled 4:5 Poster Viewport */}
               <div
                 ref={previewContainerRef}
-                className="w-full flex justify-center bg-slate-100/90 rounded-2xl p-2 sm:p-4 border border-slate-200/80"
+                className="w-full flex justify-center bg-transparent sm:bg-slate-100/90 rounded-2xl p-0 sm:p-4 border-0 sm:border sm:border-slate-200/80"
               >
                 <div
                   style={{
