@@ -266,8 +266,13 @@ export default function AhliGiziPamfletPage() {
         canvasHeight: 675,
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: '#ffffff',
+        backgroundColor: '#F4F5F7',
         skipAutoScale: true,
+        style: {
+          transform: 'scale(1)',
+          transformOrigin: 'top left',
+          margin: '0',
+        },
       }
 
       // Two-pass render (warm-up first, capture second) ensures WebKit/iOS loads fonts & base64 images cleanly

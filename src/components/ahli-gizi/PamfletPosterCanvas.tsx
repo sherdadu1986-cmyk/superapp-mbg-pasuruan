@@ -216,13 +216,13 @@ function CornerWavesSvg() {
   return (
     <>
       <svg
-        width="72"
-        height="52"
+        width="76"
+        height="56"
         viewBox="0 0 148 92"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="absolute bottom-0 left-0 pointer-events-none select-none z-10"
+        className="absolute bottom-[-4px] left-[-2px] pointer-events-none select-none z-10"
       >
         <path
           d="M0 24 C36 22, 68 58, 128 92 L0 92 Z"
@@ -233,13 +233,13 @@ function CornerWavesSvg() {
       </svg>
 
       <svg
-        width="72"
-        height="52"
+        width="76"
+        height="56"
         viewBox="0 0 148 92"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
-        className="absolute bottom-0 right-0 pointer-events-none select-none z-10"
+        className="absolute bottom-[-4px] right-[-2px] pointer-events-none select-none z-10"
       >
         <path
           d="M148 24 C112 22, 80 58, 20 92 L148 92 Z"
@@ -574,8 +574,13 @@ export default function PamfletPosterCanvas({
         height: '675px',
         fontFamily: 'var(--font-plus-jakarta-sans), var(--font-inter), sans-serif',
       }}
-      className="relative overflow-hidden bg-gradient-to-b from-white via-[#FBFBF9] to-[#F4F5F7] text-[#111827] flex flex-col justify-between select-none shrink-0"
+      className="w-[540px] h-[675px] rounded-none border-0 relative overflow-hidden bg-[#FBFBF9] text-[#111827] flex flex-col justify-between select-none shrink-0"
     >
+      {/* Full-bleed gradient layer extending slightly beyond box to eliminate sub-pixel edge gaps */}
+      <div
+        aria-hidden="true"
+        className="absolute -inset-1 pointer-events-none z-0 bg-gradient-to-b from-white via-[#FBFBF9] to-[#F4F5F7]"
+      />
       {/* Optional Kitchen Photo Watermark */}
       {data.watermarkUrl ? (
         <img
