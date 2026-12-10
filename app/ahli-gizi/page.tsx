@@ -3,8 +3,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toJpeg, toPng } from 'html-to-image'
 import {
-  ArrowDown,
-  ArrowUp,
   Calendar,
   Camera,
   Download,
@@ -33,7 +31,16 @@ import PamfletPosterCanvas, {
 } from '@/components/ahli-gizi/PamfletPosterCanvas'
 import AutoCaptionSharePanel from '@/components/ahli-gizi/AutoCaptionSharePanel'
 import ArsipMenuSection from '@/components/ahli-gizi/ArsipMenuSection'
+import MenuItemQuickInputList from '@/components/ahli-gizi/MenuItemQuickInputList'
 import { saveArsipMenuGizi } from '@/lib/arsip-menu-gizi'
+import {
+  buildDefaultMenuDictionary,
+  learnAllMenuItems,
+  learnMenuItem,
+  loadMenuDictionary,
+  MenuDictionaryMap,
+  removeCustomMenuItem,
+} from '@/lib/menu-dictionary'
 import {
   clearAllPamfletDraftStorage,
   DRAFT_STORAGE_KEY,
@@ -152,9 +159,12 @@ export default function AhliGiziPamfletPage() {
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false)
   const [lightboxDataUrl, setLightboxDataUrl] = useState<string | null>(null)
   const [isLoadingLightbox, setIsLoadingLightbox] = useState<boolean>(false)
+  const [menuDict, setMenuDict] = useState<MenuDictionaryMap>(buildDefaultMenuDictionary)
 
   const dataRef = useRef<PamfletMenuData>(data)
   dataRef.current = data
+  const menuDictRef = useRef<MenuDictionaryMap>(menuDict)
+  menuDictRef.current = menuDict
   const lastActivityThrottleRef = useRef<number>(0)
 
   const posterRef = useRef<HTMLDivElement | null>(null)
@@ -168,6 +178,7 @@ export default function AhliGiziPamfletPage() {
 
   // Hydrate draft from localStorage once on mount (checking 10-minute inactivity expiry)
   useEffect(() => {
+    setMenuDict(loadMenuDictionary())
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY)
       const lastTs = readLastActivityAt()
@@ -488,6 +499,39 @@ export default function AhliGiziPamfletPage() {
     })
   }
 
+  const handleSelectQuickChip = (index: number, chipName: string) => {
+    handleMenuItemChange(index, chipName)
+    const res = learnMenuItem(menuDictRef.current, index, chipName, {
+      incrementExisting: true,
+    })
+    setMenuDict(res.nextDict)
+  }
+
+  const handleLearnTypedMenuItem = (index: number, rawValue: string) => {
+    const res = learnMenuItem(menuDictRef.current, index, rawValue, {
+      incrementExisting: true,
+    })
+    setMenuDict(res.nextDict)
+    if (res.addedNew && res.matchedName) {
+      showToast(`"${res.matchedName}" otomatis tersimpan ke kamus menu`, 'success')
+    }
+  }
+
+  const handleDeleteCustomChip = (index: number, chipName: string) => {
+    const nextDict = removeCustomMenuItem(menuDictRef.current, index, chipName)
+    setMenuDict(nextDict)
+    showToast(`"${chipName}" dihapus dari kamus menu`, 'success')
+  }
+
+  const syncMenuDictionaryFromCurrentItems = useCallback(() => {
+    const res = learnAllMenuItems(menuDictRef.current, dataRef.current.menuItems, {
+      incrementExisting: false,
+    })
+    if (res.newlyAdded.length > 0) {
+      setMenuDict(res.nextDict)
+    }
+  }, [])
+
   const handleAddMenuItem = () => {
     setData((prev) => {
       if (prev.menuItems.length >= 9) {
@@ -557,6 +601,7 @@ export default function AhliGiziPamfletPage() {
   }
 
   const handleExport = async (format: 'png' | 'jpg') => {
+    syncMenuDictionaryFromCurrentItems()
     if (!posterRef.current) {
       showToast('Canvas poster belum siap', 'error')
       return
@@ -594,6 +639,7 @@ export default function AhliGiziPamfletPage() {
     pngDataUrl: string,
     captionWa: string
   ) => {
+    syncMenuDictionaryFromCurrentItems()
     const targetDate = data.tanggal || getJakartaTodayIso()
     const badge = formatTanggalBadgeIndonesia(targetDate)
     const res = await saveArsipMenuGizi({
@@ -1004,13 +1050,13 @@ export default function AhliGiziPamfletPage() {
 
             {/* 3. Daftar Item Menu */}
             <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3.5">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
                     3. Daftar Item Menu
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Tampil bertumpuk 2 baris terpusat di bawah foto ompreng dengan ikon kategori makanan.
+                    Ketuk chip siap pakai di bawah input atau ketik menu baru (tersimpan otomatis ke kamus permanen).
                   </p>
                 </div>
                 <button
@@ -1023,49 +1069,16 @@ export default function AhliGiziPamfletPage() {
                 </button>
               </div>
 
-              <div className="space-y-2.5">
-                {data.menuItems.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="w-7 h-7 rounded-full bg-[#0F172A] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <input
-                      type="text"
-                      value={item}
-                      onChange={(e) => handleMenuItemChange(idx, e.target.value)}
-                      placeholder={`Item menu ke-${idx + 1} (misal: Nasi)`}
-                      className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleMoveMenuItem(idx, -1)}
-                      disabled={idx === 0}
-                      title="Naikkan"
-                      className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleMoveMenuItem(idx, 1)}
-                      disabled={idx === data.menuItems.length - 1}
-                      title="Turunkan"
-                      className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      <ArrowDown size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMenuItem(idx)}
-                      disabled={data.menuItems.length <= 1}
-                      title="Hapus item"
-                      className="p-2 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <MenuItemQuickInputList
+                menuItems={data.menuItems}
+                menuDict={menuDict}
+                onChangeItem={handleMenuItemChange}
+                onSelectChip={handleSelectQuickChip}
+                onLearnItem={handleLearnTypedMenuItem}
+                onDeleteCustomChip={handleDeleteCustomChip}
+                onMoveItem={handleMoveMenuItem}
+                onRemoveItem={handleRemoveMenuItem}
+              />
             </section>
 
             {/* 4. Tabel Nilai Gizi (2 Kolom) */}
@@ -1267,7 +1280,10 @@ export default function AhliGiziPamfletPage() {
 
             <AutoCaptionSharePanel
               data={data}
-              generatePosterPngDataUrl={() => renderPosterDataUrl('png')}
+              generatePosterPngDataUrl={() => {
+                syncMenuDictionaryFromCurrentItems()
+                return renderPosterDataUrl('png')
+              }}
               onSaveArchive={handleArchivePamflet}
             />
           </div>
