@@ -69,12 +69,14 @@ function createDefaultDraft(): PamfletMenuData {
       protein: '18.5',
       lemak: '14.2',
       karbohidrat: '74.0',
+      serat: '4.5',
     },
     porsiBesar: {
       energi: '685',
       protein: '24.8',
       lemak: '19.0',
       karbohidrat: '102.5',
+      serat: '6.2',
     },
   }
 }
@@ -175,6 +177,7 @@ export default function AhliGiziPamfletPage() {
             lemak: parsed.porsiKecil?.lemak ?? defaults.porsiKecil.lemak,
             karbohidrat:
               parsed.porsiKecil?.karbohidrat ?? defaults.porsiKecil.karbohidrat,
+            serat: parsed.porsiKecil?.serat ?? defaults.porsiKecil.serat,
           },
           porsiBesar: {
             energi: parsed.porsiBesar?.energi ?? defaults.porsiBesar.energi,
@@ -182,6 +185,7 @@ export default function AhliGiziPamfletPage() {
             lemak: parsed.porsiBesar?.lemak ?? defaults.porsiBesar.lemak,
             karbohidrat:
               parsed.porsiBesar?.karbohidrat ?? defaults.porsiBesar.karbohidrat,
+            serat: parsed.porsiBesar?.serat ?? defaults.porsiBesar.serat,
           },
         })
         setDraftStatus('Draft terakhir dimuat')
@@ -902,6 +906,7 @@ export default function AhliGiziPamfletPage() {
                           { field: 'protein', label: 'Protein (gram)' },
                           { field: 'lemak', label: 'Lemak (gram)' },
                           { field: 'karbohidrat', label: 'Karbohidrat (gram)' },
+                          { field: 'serat', label: 'Serat (gram)' },
                         ] as const
                       ).map((item) => (
                         <div key={item.field}>

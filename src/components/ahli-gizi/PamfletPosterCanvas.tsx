@@ -7,6 +7,7 @@ export interface GiziValues {
   protein: string
   lemak: string
   karbohidrat: string
+  serat: string
 }
 
 export interface PamfletMenuData {
@@ -349,7 +350,7 @@ function MenuCategoryLineIcon({ index }: { index: number }) {
 function NutritionIcon({
   type,
 }: {
-  type: 'energi' | 'protein' | 'lemak' | 'karbo'
+  type: 'energi' | 'protein' | 'lemak' | 'karbo' | 'serat'
 }) {
   if (type === 'energi') {
     return (
@@ -402,6 +403,24 @@ function NutritionIcon({
         <path d="m12 13-4-3" />
         <path d="m12 18 4-3" />
         <path d="m12 18-4-3" />
+      </svg>
+    )
+  }
+  if (type === 'serat') {
+    return (
+      <svg
+        width="10"
+        height="10"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
       </svg>
     )
   }
@@ -462,7 +481,7 @@ function NutritionCard({
   values: GiziValues
 }) {
   const rows: Array<{
-    key: 'energi' | 'protein' | 'lemak' | 'karbo'
+    key: 'energi' | 'protein' | 'lemak' | 'karbo' | 'serat'
     label: string
     val: string
     unit: string
@@ -476,6 +495,7 @@ function NutritionCard({
       val: values.karbohidrat || '-',
       unit: 'gram',
     },
+    { key: 'serat', label: 'Serat', val: values.serat || '-', unit: 'gram' },
   ]
 
   return (
@@ -507,13 +527,19 @@ function NutritionCard({
         <span>{title}</span>
       </div>
 
-      <div className="px-3 py-1.5 space-y-1">
+      <div className="px-3 py-1 space-y-0.5">
         {rows.map((row) => (
           <div
             key={row.key}
-            className="grid grid-cols-[16px_68px_8px_1fr] items-center gap-1 text-[10px] leading-tight"
+            className="grid grid-cols-[16px_68px_8px_1fr] items-center gap-1 py-[1px] text-[10px] leading-tight"
           >
-            <span className="w-4 h-4 rounded-full bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
+            <span
+              className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                row.key === 'serat'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : 'bg-[#FEF3C7] text-[#D97706]'
+              }`}
+            >
               <NutritionIcon type={row.key} />
             </span>
             <span className="font-semibold text-slate-600">{row.label}</span>
