@@ -34,9 +34,16 @@ import PamfletPosterCanvas, {
 import AutoCaptionSharePanel from '@/components/ahli-gizi/AutoCaptionSharePanel'
 import ArsipMenuSection from '@/components/ahli-gizi/ArsipMenuSection'
 import { saveArsipMenuGizi } from '@/lib/arsip-menu-gizi'
+import {
+  clearAllPamfletDraftStorage,
+  DRAFT_STORAGE_KEY,
+  hasNonDefaultDraftData,
+  isDraftExpired,
+  readLastActivityAt,
+  StoredDraftEnvelope,
+  touchDraftActivity,
+} from '@/lib/ahli-gizi-draft'
 import { useToast } from '@/components/toast'
-
-const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v3'
 
 function getJakartaTodayIso(): string {
   try {
@@ -137,12 +144,18 @@ export default function AhliGiziPamfletPage() {
   const { showToast } = useToast()
   const [data, setData] = useState<PamfletMenuData>(createInitialData)
   const [hydrated, setHydrated] = useState(false)
-  const [draftStatus, setDraftStatus] = useState<string>('')
+  const [draftStatus, setDraftStatus] = useState<string>(
+    'Draft aktif (Auto-reset 10 menit jika ditinggal)'
+  )
   const [isExporting, setIsExporting] = useState<'png' | 'jpg' | null>(null)
   const [previewScale, setPreviewScale] = useState<number>(1)
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false)
   const [lightboxDataUrl, setLightboxDataUrl] = useState<string | null>(null)
   const [isLoadingLightbox, setIsLoadingLightbox] = useState<boolean>(false)
+
+  const dataRef = useRef<PamfletMenuData>(data)
+  dataRef.current = data
+  const lastActivityThrottleRef = useRef<number>(0)
 
   const posterRef = useRef<HTMLDivElement | null>(null)
   const previewContainerRef = useRef<HTMLDivElement | null>(null)
@@ -153,64 +166,101 @@ export default function AhliGiziPamfletPage() {
   const foodInputRef = useRef<HTMLInputElement | null>(null)
   const watermarkInputRef = useRef<HTMLInputElement | null>(null)
 
-  // Hydrate draft from localStorage once on mount
+  // Hydrate draft from localStorage once on mount (checking 10-minute inactivity expiry)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PamfletMenuData>
-        const defaults = createInitialData()
-        setData({
-          logoUrl: parsed.logoUrl || defaults.logoUrl,
-          tanggal: parsed.tanggal || defaults.tanggal,
-          foodPhotoUrl: parsed.foodPhotoUrl || defaults.foodPhotoUrl,
-          foodPhotoZoom:
-            typeof parsed.foodPhotoZoom === 'number' ? parsed.foodPhotoZoom : 1,
-          foodPhotoPosX:
-            typeof parsed.foodPhotoPosX === 'number' ? parsed.foodPhotoPosX : 0,
-          foodPhotoPosY:
-            typeof parsed.foodPhotoPosY === 'number' ? parsed.foodPhotoPosY : 0,
-          watermarkUrl: parsed.watermarkUrl || '',
-          watermarkOpacity:
-            typeof parsed.watermarkOpacity === 'number'
-              ? parsed.watermarkOpacity
-              : 0.1,
-          menuItems:
-            Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0
-              ? parsed.menuItems
-              : defaults.menuItems,
-          porsiKecil: {
-            energi: parsed.porsiKecil?.energi ?? defaults.porsiKecil.energi,
-            protein: parsed.porsiKecil?.protein ?? defaults.porsiKecil.protein,
-            lemak: parsed.porsiKecil?.lemak ?? defaults.porsiKecil.lemak,
-            karbohidrat:
-              parsed.porsiKecil?.karbohidrat ?? defaults.porsiKecil.karbohidrat,
-            serat: parsed.porsiKecil?.serat ?? defaults.porsiKecil.serat,
-          },
-          porsiBesar: {
-            energi: parsed.porsiBesar?.energi ?? defaults.porsiBesar.energi,
-            protein: parsed.porsiBesar?.protein ?? defaults.porsiBesar.protein,
-            lemak: parsed.porsiBesar?.lemak ?? defaults.porsiBesar.lemak,
-            karbohidrat:
-              parsed.porsiBesar?.karbohidrat ?? defaults.porsiBesar.karbohidrat,
-            serat: parsed.porsiBesar?.serat ?? defaults.porsiBesar.serat,
-          },
-        })
-        setDraftStatus('Draft terakhir dimuat')
+      const lastTs = readLastActivityAt()
+
+      if (raw && isDraftExpired(lastTs, Date.now())) {
+        clearAllPamfletDraftStorage()
+        setData(createInitialData())
+        setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
+        showToast(
+          'Sesi draft berakhir setelah 10 menit tidak aktif. Form telah di-reset bersih.',
+          'warning'
+        )
+      } else if (raw) {
+        const parsedRaw = JSON.parse(raw) as StoredDraftEnvelope | Partial<PamfletMenuData>
+        const parsed =
+          parsedRaw && typeof parsedRaw === 'object' && 'data' in parsedRaw && parsedRaw.data
+            ? parsedRaw.data
+            : (parsedRaw as Partial<PamfletMenuData>)
+        const envelopeTs =
+          parsedRaw && typeof parsedRaw === 'object' && 'lastActivityAt' in parsedRaw
+            ? (parsedRaw as StoredDraftEnvelope).lastActivityAt ?? null
+            : null
+
+        if (isDraftExpired(envelopeTs, Date.now())) {
+          clearAllPamfletDraftStorage()
+          setData(createInitialData())
+          showToast(
+            'Sesi draft berakhir setelah 10 menit tidak aktif. Form telah di-reset bersih.',
+            'warning'
+          )
+        } else {
+          const defaults = createInitialData()
+          setData({
+            logoUrl: parsed.logoUrl || defaults.logoUrl,
+            tanggal: parsed.tanggal || defaults.tanggal,
+            foodPhotoUrl: parsed.foodPhotoUrl || defaults.foodPhotoUrl,
+            foodPhotoZoom:
+              typeof parsed.foodPhotoZoom === 'number' ? parsed.foodPhotoZoom : 1,
+            foodPhotoPosX:
+              typeof parsed.foodPhotoPosX === 'number' ? parsed.foodPhotoPosX : 0,
+            foodPhotoPosY:
+              typeof parsed.foodPhotoPosY === 'number' ? parsed.foodPhotoPosY : 0,
+            watermarkUrl: parsed.watermarkUrl || '',
+            watermarkOpacity:
+              typeof parsed.watermarkOpacity === 'number'
+                ? parsed.watermarkOpacity
+                : 0.1,
+            menuItems:
+              Array.isArray(parsed.menuItems) && parsed.menuItems.length > 0
+                ? parsed.menuItems
+                : defaults.menuItems,
+            porsiKecil: {
+              energi: parsed.porsiKecil?.energi ?? defaults.porsiKecil.energi,
+              protein: parsed.porsiKecil?.protein ?? defaults.porsiKecil.protein,
+              lemak: parsed.porsiKecil?.lemak ?? defaults.porsiKecil.lemak,
+              karbohidrat:
+                parsed.porsiKecil?.karbohidrat ?? defaults.porsiKecil.karbohidrat,
+              serat: parsed.porsiKecil?.serat ?? defaults.porsiKecil.serat,
+            },
+            porsiBesar: {
+              energi: parsed.porsiBesar?.energi ?? defaults.porsiBesar.energi,
+              protein: parsed.porsiBesar?.protein ?? defaults.porsiBesar.protein,
+              lemak: parsed.porsiBesar?.lemak ?? defaults.porsiBesar.lemak,
+              karbohidrat:
+                parsed.porsiBesar?.karbohidrat ?? defaults.porsiBesar.karbohidrat,
+              serat: parsed.porsiBesar?.serat ?? defaults.porsiBesar.serat,
+            },
+          })
+          touchDraftActivity(Date.now())
+          setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
+        }
+      } else {
+        setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
       }
     } catch {
-      // Ignore corrupt draft
+      clearAllPamfletDraftStorage()
     } finally {
       setHydrated(true)
     }
-  }, [])
+  }, [showToast])
 
-  // Auto-save draft to localStorage
+  // Auto-save draft to localStorage with lastActivityAt timestamp
   useEffect(() => {
     if (!hydrated) return
+    if (!hasNonDefaultDraftData(data)) {
+      return
+    }
+    const now = Date.now()
+    touchDraftActivity(now)
     try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(data))
-      setDraftStatus('Tersimpan otomatis di browser')
+      const envelope: StoredDraftEnvelope = { data, lastActivityAt: now }
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(envelope))
+      setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
     } catch {
       try {
         const lightDraft: PamfletMenuData = {
@@ -223,13 +273,79 @@ export default function AhliGiziPamfletPage() {
             ? ''
             : data.watermarkUrl,
         }
-        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(lightDraft))
-        setDraftStatus('Teks & nilai gizi tersimpan (foto terlalu besar untuk cache)')
+        const envelope: StoredDraftEnvelope = {
+          data: lightDraft,
+          lastActivityAt: now,
+        }
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(envelope))
+        setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
       } catch {
-        setDraftStatus('Gagal menyimpan draft lokal')
+        setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
       }
     }
   }, [data, hydrated])
+
+  // Monitor visibilitychange, focus, active inputs & 15s interval for 10-min auto-expiry
+  useEffect(() => {
+    if (!hydrated) return
+
+    const expireAndReset = (): boolean => {
+      const lastTs = readLastActivityAt()
+      if (!isDraftExpired(lastTs, Date.now())) {
+        return false
+      }
+      clearAllPamfletDraftStorage()
+      setData(createInitialData())
+      setIsLightboxOpen(false)
+      setLightboxDataUrl(null)
+      setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
+      showToast(
+        'Sesi draft berakhir setelah 10 menit tidak aktif. Form telah di-reset bersih.',
+        'warning'
+      )
+      return true
+    }
+
+    const recordUserActivity = () => {
+      const now = Date.now()
+      if (now - lastActivityThrottleRef.current < 4000) return
+      if (!hasNonDefaultDraftData(dataRef.current)) return
+      lastActivityThrottleRef.current = now
+      touchDraftActivity(now)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (
+          hasNonDefaultDraftData(dataRef.current) &&
+          !isDraftExpired(readLastActivityAt(), Date.now())
+        ) {
+          touchDraftActivity(Date.now())
+        }
+      } else if (document.visibilityState === 'visible') {
+        expireAndReset()
+      }
+    }
+
+    const handleWindowFocus = () => {
+      expireAndReset()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('focus', handleWindowFocus)
+    window.addEventListener('pointerdown', recordUserActivity, { passive: true })
+    window.addEventListener('keydown', recordUserActivity, { passive: true })
+
+    const intervalId = window.setInterval(expireAndReset, 15000)
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('focus', handleWindowFocus)
+      window.removeEventListener('pointerdown', recordUserActivity)
+      window.removeEventListener('keydown', recordUserActivity)
+      window.clearInterval(intervalId)
+    }
+  }, [hydrated, showToast])
 
   const renderPosterDataUrl = useCallback(
     async (format: 'png' | 'jpg'): Promise<string> => {
@@ -419,13 +535,9 @@ export default function AhliGiziPamfletPage() {
   }
 
   const handleResetDefault = () => {
-    const fresh = createInitialData()
-    setData(fresh)
-    try {
-      localStorage.removeItem(DRAFT_STORAGE_KEY)
-    } catch {
-      // ignore
-    }
+    clearAllPamfletDraftStorage()
+    setData(createInitialData())
+    setDraftStatus('Draft aktif (Auto-reset 10 menit jika ditinggal)')
     showToast('Form direset ke nilai awal (0 & -)', 'success')
   }
 
