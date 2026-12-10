@@ -310,38 +310,7 @@ export default function AhliGiziPamfletPage() {
     const observer = new ResizeObserver(updateScale)
     observer.observe(el)
     window.addEventListener('resize', updateScale)
-    const handleArchivePamflet = async (
-    pngDataUrl: string,
-    captionWa: string
-  ) => {
-    const targetDate = data.tanggal || getJakartaTodayIso()
-    const badge = formatTanggalBadgeIndonesia(targetDate)
-    const res = await saveArsipMenuGizi({
-      pngDataUrl,
-      tanggalMenu: targetDate,
-      hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
-      items: data.menuItems,
-      porsiKecil: data.porsiKecil,
-      porsiBesar: data.porsiBesar,
-      captionWa,
-    })
-
-    window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
-
-    if (res.savedToCloud) {
-      showToast(
-        'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
-        'success'
-      )
-    } else {
-      showToast(
-        'Pamflet tersimpan di cache arsip lokal (jalankan SQL arsip_menu_gizi di Supabase untuk sync cloud).',
-        'warning'
-      )
-    }
-  }
-
-  return () => {
+    return () => {
       observer.disconnect()
       window.removeEventListener('resize', updateScale)
     }
@@ -354,38 +323,7 @@ export default function AhliGiziPamfletPage() {
       if (e.key === 'Escape') setIsLightboxOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
-    const handleArchivePamflet = async (
-    pngDataUrl: string,
-    captionWa: string
-  ) => {
-    const targetDate = data.tanggal || getJakartaTodayIso()
-    const badge = formatTanggalBadgeIndonesia(targetDate)
-    const res = await saveArsipMenuGizi({
-      pngDataUrl,
-      tanggalMenu: targetDate,
-      hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
-      items: data.menuItems,
-      porsiKecil: data.porsiKecil,
-      porsiBesar: data.porsiBesar,
-      captionWa,
-    })
-
-    window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
-
-    if (res.savedToCloud) {
-      showToast(
-        'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
-        'success'
-      )
-    } else {
-      showToast(
-        'Pamflet tersimpan di cache arsip lokal (jalankan SQL arsip_menu_gizi di Supabase untuk sync cloud).',
-        'warning'
-      )
-    }
-  }
-
-  return () => window.removeEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [isLightboxOpen])
 
   const tanggalBadge = formatTanggalBadgeIndonesia(data.tanggal)
@@ -560,7 +498,9 @@ export default function AhliGiziPamfletPage() {
 
     if (res.savedToCloud) {
       showToast(
-        'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
+        res.compressedSizeKB
+          ? `Pamflet terkompresi (${res.compressedSizeKB} KB), tersimpan ke Arsip & disinkronkan ke Beranda!`
+          : 'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
         'success'
       )
     } else {

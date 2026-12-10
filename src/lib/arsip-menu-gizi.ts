@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import type { GiziValues } from '@/components/ahli-gizi/PamfletPosterCanvas'
+import { compressMenuPamphlet } from '@/utils/imageCompressor'
 
 export const ARSIP_MENU_TABLE = 'arsip_menu_gizi'
 export const PAMFLET_BUCKET = 'pamflet-menu'
@@ -177,26 +178,53 @@ export async function saveArsipMenuGizi(input: {
   record: ArsipMenuGiziRecord
   savedToCloud: boolean
   storageUploaded: boolean
+  compressedSizeKB?: number
+  compressedExtension?: 'webp' | 'jpg'
   warningMessage?: string
 }> {
   const cleanItems = input.items
     .map((m) => m.trim())
     .filter((m) => m.length > 0 && m !== '-')
 
-  const filePath = `menu-${input.tanggalMenu}.png`
-  let finalPosterUrl = input.pngDataUrl
+  // Compress 1080x1350 PNG -> crisp WebP (0.82) / fallback JPEG (0.85) before cloud upload
+  let uploadBlob: Blob
+  let uploadContentType = 'image/webp'
+  let fileExtension: 'webp' | 'jpg' | 'png' = 'webp'
+  let fallbackPosterUrl = input.pngDataUrl
+  let compressedSizeKB: number | undefined
+
+  if (typeof document !== 'undefined') {
+    try {
+      const compressed = await compressMenuPamphlet(input.pngDataUrl)
+      uploadBlob = compressed.blob
+      uploadContentType = compressed.mimeType
+      fileExtension = compressed.extension
+      fallbackPosterUrl = compressed.dataUrl
+      compressedSizeKB = compressed.sizeKB
+    } catch {
+      const res = await fetch(input.pngDataUrl)
+      uploadBlob = await res.blob()
+      uploadContentType = 'image/png'
+      fileExtension = 'png'
+    }
+  } else {
+    const res = await fetch(input.pngDataUrl)
+    uploadBlob = await res.blob()
+    uploadContentType = 'image/png'
+    fileExtension = 'png'
+  }
+
+  const filePath = `menu-${input.tanggalMenu}.${fileExtension}`
+  let finalPosterUrl = fallbackPosterUrl
   let storageUploaded = false
   let storageErrorMsg = ''
 
   try {
-    const res = await fetch(input.pngDataUrl)
-    const blob = await res.blob()
-
     const { error: uploadErr } = await supabase.storage
       .from(PAMFLET_BUCKET)
-      .upload(filePath, blob, {
+      .upload(filePath, uploadBlob, {
         upsert: true,
-        contentType: 'image/png',
+        contentType: uploadContentType,
         cacheControl: '3600',
       })
 
@@ -249,6 +277,8 @@ export async function saveArsipMenuGizi(input: {
       record: savedRecord,
       savedToCloud: true,
       storageUploaded,
+      compressedSizeKB,
+      compressedExtension: fileExtension === 'jpg' ? 'jpg' : 'webp',
       warningMessage: !storageUploaded
         ? `Arsip tersimpan, tetapi Storage pamflet-menu belum aktif (${storageErrorMsg}).`
         : undefined,
@@ -271,6 +301,8 @@ export async function saveArsipMenuGizi(input: {
       record: fallbackRecord,
       savedToCloud: false,
       storageUploaded,
+      compressedSizeKB,
+      compressedExtension: fileExtension === 'jpg' ? 'jpg' : 'webp',
       warningMessage:
         err?.message ||
         storageErrorMsg ||
@@ -293,11 +325,15 @@ export async function deleteArsipMenuGiziRow(
   }
 
   try {
-    // Best-effort delete storage object
+    // Best-effort delete storage object (.webp, .jpg, .png)
     try {
       await supabase.storage
         .from(PAMFLET_BUCKET)
-        .remove([`menu-${record.tanggal_menu}.png`])
+        .remove([
+          `menu-${record.tanggal_menu}.webp`,
+          `menu-${record.tanggal_menu}.jpg`,
+          `menu-${record.tanggal_menu}.png`,
+        ])
     } catch {
       // ignore storage cleanup errors
     }
@@ -316,5 +352,50 @@ export async function deleteArsipMenuGiziRow(
       deletedFromCloud: false,
       error: err?.message || 'Gagal menghapus arsip di cloud',
     }
+  }
+}
+
+export async function downloadPosterUrlAsPng(
+  posterUrl: string,
+  filename: string
+): Promise<void> {
+  let srcUrl = posterUrl
+  let revokeAfter = false
+
+  if (!srcUrl.startsWith('data:')) {
+    const res = await fetch(srcUrl)
+    const blob = await res.blob()
+    srcUrl = URL.createObjectURL(blob)
+    revokeAfter = true
+  }
+
+  const pngHref = await new Promise<string>((resolve) => {
+    const img = new window.Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth || 1080
+      canvas.height = img.naturalHeight || 1350
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        resolve(srcUrl)
+        return
+      }
+      ctx.drawImage(img, 0, 0)
+      resolve(canvas.toDataURL('image/png'))
+    }
+    img.onerror = () => resolve(srcUrl)
+    img.src = srcUrl
+  })
+
+  const link = document.createElement('a')
+  link.download = filename
+  link.href = pngHref
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+
+  if (revokeAfter) {
+    URL.revokeObjectURL(srcUrl)
   }
 }

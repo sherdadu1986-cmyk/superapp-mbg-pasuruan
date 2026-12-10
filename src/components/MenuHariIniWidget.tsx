@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabase'
 import {
   ARSIP_MENU_TABLE,
   ArsipMenuGiziRecord,
+  downloadPosterUrlAsPng,
   fetchTodayAndPreviousMenuGizi,
 } from '@/lib/arsip-menu-gizi'
 
@@ -161,25 +162,7 @@ export function MenuHariIniWidget() {
   const handleDownloadPoster = async (rec: ArsipMenuGiziRecord) => {
     const filename = `Menu_SPPG_${rec.tanggal_menu}.png`
     try {
-      if (rec.poster_url.startsWith('data:')) {
-        const link = document.createElement('a')
-        link.download = filename
-        link.href = rec.poster_url
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-      } else {
-        const res = await fetch(rec.poster_url)
-        const blob = await res.blob()
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.download = filename
-        link.href = url
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-        URL.revokeObjectURL(url)
-      }
+      await downloadPosterUrlAsPng(rec.poster_url, filename)
     } catch {
       window.open(rec.poster_url, '_blank', 'noopener,noreferrer')
     }

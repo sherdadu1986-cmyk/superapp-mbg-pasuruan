@@ -61,6 +61,8 @@ import {
   type DivisiRelawan,
   type LaporanRelawanRecord
 } from '@/lib/laporan-relawan'
+import { cleanupOldVolunteerPhotos } from '@/lib/storage-monitor'
+import { CloudStorageStatusBar } from '@/components/CloudStorageStatusBar'
 
 export const dynamic = 'force-dynamic'
 
@@ -192,6 +194,8 @@ export default function LaporanRelawanPage() {
   const [isRendering, setIsRendering] = useState<boolean>(false)
   const [lastSavedRecord, setLastSavedRecord] = useState<LaporanRelawanRecord | null>(null)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const [lastCompressedInfo, setLastCompressedInfo] = useState<string>('')
+  const [retentionCleanedCount, setRetentionCleanedCount] = useState<number>(0)
 
   // ─── Registered Relawan Autocomplete ─────────────────────
   const [relawanOptions, setRelawanOptions] = useState<RelawanSppg[]>([])
@@ -343,6 +347,15 @@ export default function LaporanRelawanPage() {
       .catch(() => {})
 
     loadArchiveData(false)
+
+    // Auto-retention cleanup for volunteer photos older than 60 days (max 1x/day via localStorage)
+    cleanupOldVolunteerPhotos(60)
+      .then((res) => {
+        if (res.deletedFiles > 0) {
+          setRetentionCleanedCount(res.deletedFiles)
+        }
+      })
+      .catch(() => {})
 
     return () => clearInterval(clockTimer)
   }, [loadArchiveData])
@@ -576,6 +589,7 @@ export default function LaporanRelawanPage() {
     record: LaporanRelawanRecord
     blob: Blob
     newlySaved: boolean
+    compressedSizeKB?: number
   }> => {
     await renderCollageCanvas()
     const blob = await getCanvasJpegBlob(0.92)
@@ -603,6 +617,11 @@ export default function LaporanRelawanPage() {
     setSavedKodeFoto(result.record.kode_foto || kodeFoto)
     setLastSavedRecord(result.record)
     setHighlightedId(result.record.id)
+    if (result.compressedSizeKB) {
+      setLastCompressedInfo(
+        `Foto terkompresi otomatis (${result.compressedSizeKB} KB) • Hemat Storage`
+      )
+    }
     setArchiveRecords((prev) => [
       result.record,
       ...prev.filter((r) => r.id !== result.record.id && r.kode_foto !== result.record.kode_foto)
@@ -612,12 +631,18 @@ export default function LaporanRelawanPage() {
       setCloudReady(true)
       setCloudWarning('')
       loadArchiveData(true)
+      window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
     } else if (result.warningMessage && isSupabaseMissingInfraError(result.warningMessage)) {
       setCloudReady(false)
       setCloudWarning(result.warningMessage)
     }
 
-    return { record: result.record, blob, newlySaved: true }
+    return {
+      record: result.record,
+      blob,
+      newlySaved: true,
+      compressedSizeKB: result.compressedSizeKB
+    }
   }
 
   // ─── Action 1: Simpan Laporan ke Web ─────────────────────
@@ -632,9 +657,14 @@ export default function LaporanRelawanPage() {
 
     setIsSaving(true)
     try {
-      const { record } = await persistCurrentReportIfNeeded()
+      const { record, compressedSizeKB } = await persistCurrentReportIfNeeded()
       if (!record.isLocalFallback) {
-        showToast('Laporan kolase berhasil disimpan ke Arsip Web & Supabase Storage!', 'success')
+        showToast(
+          compressedSizeKB
+            ? `Foto terkompresi otomatis (${compressedSizeKB} KB) • Hemat Storage`
+            : 'Laporan kolase berhasil disimpan ke Arsip Web & Supabase Storage!',
+          'success'
+        )
       } else {
         showToast('Laporan tersimpan sementara di cache lokal (Supabase belum siap).', 'warning')
       }
@@ -1023,6 +1053,12 @@ export default function LaporanRelawanPage() {
             </button>
           </div>
         )}
+
+        <CloudStorageStatusBar
+          laporanCountHint={archiveRecords.length}
+          retentionCleanedCount={retentionCleanedCount}
+          className="mt-4"
+        />
       </section>
 
       {/* Conditional Cloud Setup Notice */}
@@ -1427,11 +1463,16 @@ export default function LaporanRelawanPage() {
 
           {lastSavedRecord && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
-              <div className="flex items-center gap-2 font-semibold">
+              <div className="flex flex-wrap items-center gap-2 font-semibold">
                 <CheckCircle2 size={15} className="text-emerald-700 shrink-0" />
                 <span>
                   Tersimpan di Arsip (<span className="font-mono">{lastSavedRecord.kode_foto}</span>).
                 </span>
+                {lastCompressedInfo ? (
+                  <span className="text-[11px] font-bold text-emerald-800 bg-white/80 px-2 py-0.5 rounded-full border border-emerald-200">
+                    {lastCompressedInfo}
+                  </span>
+                ) : null}
               </div>
               {lastSavedRecord.image_url && !lastSavedRecord.image_url.startsWith('data:') && (
                 <a
@@ -1836,6 +1877,12 @@ export default function LaporanRelawanPage() {
             </table>
           </div>
         )}
+
+        <CloudStorageStatusBar
+          laporanCountHint={archiveRecords.length}
+          retentionCleanedCount={retentionCleanedCount}
+          className="mt-4"
+        />
       </section>
 
       {/* ─── LIVE CAMERA MULTI-SHOT MODAL ───────────────────────── */}

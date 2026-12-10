@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { compressVolunteerPhoto } from '@/utils/imageCompressor'
 
 export const DIVISI_RELAWAN_OPTIONS = [
   'Divisi Persiapan',
@@ -55,6 +56,8 @@ export interface SaveLaporanResult {
   record: LaporanRelawanRecord
   savedToCloud: boolean
   storageUploaded: boolean
+  compressedSizeKB?: number
+  compressedExtension?: 'webp' | 'jpg'
   warningMessage?: string
 }
 
@@ -142,18 +145,39 @@ export async function fetchLaporanRelawanList(): Promise<{
 export async function saveLaporanRelawan(input: SaveLaporanInput): Promise<SaveLaporanResult> {
   const cleanDate = input.tanggal_laporan || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
   const cleanCode = (input.kode_foto || `SPPG${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '')
-  const storagePath = `${cleanDate}/${cleanCode}.jpg`
+
+  // Client-side WebP compression (max 800px, quality 0.55) right before Storage upload
+  let uploadBlob: Blob = input.imageBlob
+  let fileExtension: 'webp' | 'jpg' = 'jpg'
+  let contentType = 'image/jpeg'
+  let fallbackUrl = input.fallbackDataUrl || ''
+  let compressedSizeKB = Math.max(1, Math.round(input.imageBlob.size / 1024))
+
+  if (typeof document !== 'undefined') {
+    try {
+      const compressed = await compressVolunteerPhoto(input.imageBlob)
+      uploadBlob = compressed.blob
+      fileExtension = compressed.extension
+      contentType = compressed.mimeType
+      fallbackUrl = compressed.dataUrl
+      compressedSizeKB = compressed.sizeKB
+    } catch (compErr) {
+      console.warn('Fallback ke blob asli karena kompresi gagal:', compErr)
+    }
+  }
+
+  const storagePath = `${cleanDate}/${cleanCode}.${fileExtension}`
 
   let finalImageUrl = ''
   let storageUploaded = false
   let storageErrorMsg = ''
 
-  // 1. Upload JPG blob to Supabase Storage bucket `laporan-relawan`
+  // 1. Upload compressed WebP/JPG blob to Supabase Storage bucket `laporan-relawan`
   try {
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from(LAPORAN_BUCKET)
-      .upload(storagePath, input.imageBlob, {
-        contentType: 'image/jpeg',
+      .upload(storagePath, uploadBlob, {
+        contentType,
         cacheControl: '3600',
         upsert: true
       })
@@ -174,8 +198,8 @@ export async function saveLaporanRelawan(input: SaveLaporanInput): Promise<SaveL
   }
 
   // Fallback to compressed Data URL only if bucket hasn't been created yet
-  if (!finalImageUrl && input.fallbackDataUrl) {
-    finalImageUrl = input.fallbackDataUrl
+  if (!finalImageUrl && fallbackUrl) {
+    finalImageUrl = fallbackUrl
   }
 
   const payload = {
@@ -210,6 +234,8 @@ export async function saveLaporanRelawan(input: SaveLaporanInput): Promise<SaveL
         record: savedRecord,
         savedToCloud: true,
         storageUploaded,
+        compressedSizeKB,
+        compressedExtension: fileExtension,
         warningMessage: !storageUploaded && storageErrorMsg
           ? `Laporan tersimpan di database, namun Storage '${LAPORAN_BUCKET}' belum siap (${storageErrorMsg}).`
           : undefined
@@ -230,6 +256,8 @@ export async function saveLaporanRelawan(input: SaveLaporanInput): Promise<SaveL
       record: localRecord,
       savedToCloud: false,
       storageUploaded,
+      compressedSizeKB,
+      compressedExtension: fileExtension,
       warningMessage: error?.message || storageErrorMsg || 'Database belum siap; tersimpan sementara di browser.'
     }
   } catch (err: any) {
@@ -246,6 +274,8 @@ export async function saveLaporanRelawan(input: SaveLaporanInput): Promise<SaveL
       record: localRecord,
       savedToCloud: false,
       storageUploaded,
+      compressedSizeKB,
+      compressedExtension: fileExtension,
       warningMessage: err?.message || 'Koneksi cloud bermasalah; tersimpan sementara di browser.'
     }
   }
@@ -262,7 +292,10 @@ export async function deleteLaporanRelawan(record: LaporanRelawanRecord): Promis
     if (record.tanggal_laporan && record.kode_foto && !record.image_url?.startsWith('data:')) {
       await supabase.storage
         .from(LAPORAN_BUCKET)
-        .remove([`${record.tanggal_laporan}/${record.kode_foto}.jpg`])
+        .remove([
+          `${record.tanggal_laporan}/${record.kode_foto}.webp`,
+          `${record.tanggal_laporan}/${record.kode_foto}.jpg`
+        ])
         .catch(() => {})
     }
     const { error } = await supabase.from('laporan_relawan').delete().eq('id', record.id)

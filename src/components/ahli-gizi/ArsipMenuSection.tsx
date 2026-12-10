@@ -21,10 +21,12 @@ import {
   ARSIP_MENU_TABLE,
   ArsipMenuGiziRecord,
   deleteArsipMenuGiziRow,
+  downloadPosterUrlAsPng,
   fetchArsipMenuGiziList,
   getTodayJakartaIso,
 } from '@/lib/arsip-menu-gizi'
 import { useToast } from '@/components/toast'
+import { CloudStorageStatusBar } from '@/components/CloudStorageStatusBar'
 
 const ADMIN_DELETE_PIN = '1922'
 
@@ -150,25 +152,7 @@ export default function ArsipMenuSection() {
   const handleDownloadArchivePng = async (rec: ArsipMenuGiziRecord) => {
     const filename = `Menu_SPPG_${rec.tanggal_menu}.png`
     try {
-      if (rec.poster_url.startsWith('data:')) {
-        const link = document.createElement('a')
-        link.download = filename
-        link.href = rec.poster_url
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-      } else {
-        const res = await fetch(rec.poster_url)
-        const blob = await res.blob()
-        const objectUrl = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.download = filename
-        link.href = objectUrl
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-        URL.revokeObjectURL(objectUrl)
-      }
+      await downloadPosterUrlAsPng(rec.poster_url, filename)
       showToast(`Mengunduh ${filename}`, 'success')
     } catch {
       window.open(rec.poster_url, '_blank', 'noopener,noreferrer')
@@ -424,6 +408,11 @@ export default function ArsipMenuSection() {
           })}
         </div>
       )}
+
+      <CloudStorageStatusBar
+        pamfletCountHint={records.length}
+        className="mt-2"
+      />
 
       {/* Lightbox Modal for Archived Poster */}
       {zoomRecord ? (
