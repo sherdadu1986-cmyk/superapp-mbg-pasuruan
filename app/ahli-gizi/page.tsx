@@ -29,6 +29,7 @@ import PamfletPosterCanvas, {
   LOCKED_SOCIAL_HANDLE,
   PamfletMenuData,
 } from '@/components/ahli-gizi/PamfletPosterCanvas'
+import AutoCaptionSharePanel from '@/components/ahli-gizi/AutoCaptionSharePanel'
 import { useToast } from '@/components/toast'
 
 const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v2'
@@ -349,34 +350,40 @@ export default function AhliGiziPamfletPage() {
     showToast('Form dikembalikan ke template default', 'success')
   }
 
-  const handleExport = async (format: 'png' | 'jpg') => {
+  const renderPosterDataUrl = async (format: 'png' | 'jpg'): Promise<string> => {
     const node = posterRef.current
     if (!node) {
+      throw new Error('Canvas poster belum siap')
+    }
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready
+    }
+
+    const commonOptions = {
+      width: 540,
+      height: 675,
+      pixelRatio: 2,
+      cacheBust: true,
+      backgroundColor: '#FFFFFF',
+      skipAutoScale: true,
+    }
+
+    // Warm-up pass ensures local webfonts & embedded images serialize crisply
+    await toPng(node, commonOptions)
+
+    return format === 'png'
+      ? toPng(node, commonOptions)
+      : toJpeg(node, { ...commonOptions, quality: 0.95 })
+  }
+
+  const handleExport = async (format: 'png' | 'jpg') => {
+    if (!posterRef.current) {
       showToast('Canvas poster belum siap', 'error')
       return
     }
     setIsExporting(format)
     try {
-      if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready
-      }
-
-      const commonOptions = {
-        width: 540,
-        height: 675,
-        pixelRatio: 2,
-        cacheBust: true,
-        backgroundColor: '#FFFFFF',
-        skipAutoScale: true,
-      }
-
-      // Warm-up pass ensures local webfonts & embedded images serialize crisply
-      await toPng(node, commonOptions)
-
-      const dataUrl =
-        format === 'png'
-          ? await toPng(node, commonOptions)
-          : await toJpeg(node, { ...commonOptions, quality: 0.95 })
+      const dataUrl = await renderPosterDataUrl(format)
 
       const safeDate = data.tanggal || getJakartaTodayIso()
       const filename = `Menu_SPPG_${safeDate}.${format}`
@@ -922,11 +929,11 @@ export default function AhliGiziPamfletPage() {
             </section>
           </div>
 
-          {/* RIGHT PANEL: LIVE PREVIEW PAMFLET & DOWNLOAD */}
+          {/* RIGHT PANEL: LIVE PREVIEW PAMFLET, DOWNLOAD & AUTO-CAPTION SHARE */}
           <div
             id="preview-pamflet"
             ref={previewSectionRef}
-            className="xl:col-span-6 xl:sticky xl:top-6 space-y-4"
+            className="xl:col-span-6 space-y-5"
           >
             <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
               {/* Preview Toolbar + Download Actions */}
@@ -1009,6 +1016,11 @@ export default function AhliGiziPamfletPage() {
                 </button>
               </div>
             </div>
+
+            <AutoCaptionSharePanel
+              data={data}
+              generatePosterPngDataUrl={() => renderPosterDataUrl('png')}
+            />
           </div>
         </div>
       </div>
