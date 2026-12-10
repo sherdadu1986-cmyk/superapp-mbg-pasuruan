@@ -34,7 +34,7 @@ import PamfletPosterCanvas, {
 import AutoCaptionSharePanel from '@/components/ahli-gizi/AutoCaptionSharePanel'
 import { useToast } from '@/components/toast'
 
-const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v2'
+const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v3'
 
 function getJakartaTodayIso(): string {
   try {
@@ -49,37 +49,38 @@ function getJakartaTodayIso(): string {
   }
 }
 
-function createDefaultDraft(): PamfletMenuData {
+const INITIAL_DATA: Omit<PamfletMenuData, 'tanggal'> = {
+  logoUrl: '/logo-bgn.png',
+  foodPhotoUrl: '/menu-today.png',
+  foodPhotoZoom: 1,
+  foodPhotoPosX: 0,
+  foodPhotoPosY: 0,
+  watermarkUrl: '',
+  watermarkOpacity: 0.1,
+  menuItems: ['-', '-', '-', '-', '-'],
+  porsiKecil: {
+    energi: '0',
+    protein: '0',
+    lemak: '0',
+    karbohidrat: '0',
+    serat: '0',
+  },
+  porsiBesar: {
+    energi: '0',
+    protein: '0',
+    lemak: '0',
+    karbohidrat: '0',
+    serat: '0',
+  },
+}
+
+function createInitialData(): PamfletMenuData {
   return {
-    logoUrl: '/logo-bgn.png',
+    ...INITIAL_DATA,
     tanggal: getJakartaTodayIso(),
-    foodPhotoUrl: '/menu-today.png',
-    foodPhotoZoom: 1,
-    foodPhotoPosX: 0,
-    foodPhotoPosY: 0,
-    watermarkUrl: '',
-    watermarkOpacity: 0.1,
-    menuItems: [
-      'Nasi',
-      'Ayam Suir Kecap',
-      'Perkedel Tahu',
-      'Tumis Wortel, Buncis',
-      'Jeruk',
-    ],
-    porsiKecil: {
-      energi: '510',
-      protein: '18.5',
-      lemak: '14.2',
-      karbohidrat: '74.0',
-      serat: '4.5',
-    },
-    porsiBesar: {
-      energi: '685',
-      protein: '24.8',
-      lemak: '19.0',
-      karbohidrat: '102.5',
-      serat: '6.2',
-    },
+    menuItems: [...INITIAL_DATA.menuItems],
+    porsiKecil: { ...INITIAL_DATA.porsiKecil },
+    porsiBesar: { ...INITIAL_DATA.porsiBesar },
   }
 }
 
@@ -132,15 +133,17 @@ async function fileToResizedDataUrl(
 
 export default function AhliGiziPamfletPage() {
   const { showToast } = useToast()
-  const [data, setData] = useState<PamfletMenuData>(createDefaultDraft)
+  const [data, setData] = useState<PamfletMenuData>(createInitialData)
   const [hydrated, setHydrated] = useState(false)
   const [draftStatus, setDraftStatus] = useState<string>('')
   const [isExporting, setIsExporting] = useState<'png' | 'jpg' | null>(null)
-  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null)
-  const [isRenderingPreview, setIsRenderingPreview] = useState<boolean>(true)
+  const [previewScale, setPreviewScale] = useState<number>(1)
   const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false)
+  const [lightboxDataUrl, setLightboxDataUrl] = useState<string | null>(null)
+  const [isLoadingLightbox, setIsLoadingLightbox] = useState<boolean>(false)
 
   const posterRef = useRef<HTMLDivElement | null>(null)
+  const previewContainerRef = useRef<HTMLDivElement | null>(null)
   const previewSectionRef = useRef<HTMLDivElement | null>(null)
   const formSectionRef = useRef<HTMLDivElement | null>(null)
 
@@ -154,7 +157,7 @@ export default function AhliGiziPamfletPage() {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PamfletMenuData>
-        const defaults = createDefaultDraft()
+        const defaults = createInitialData()
         setData({
           logoUrl: parsed.logoUrl || defaults.logoUrl,
           tanggal: parsed.tanggal || defaults.tanggal,
@@ -278,32 +281,33 @@ export default function AhliGiziPamfletPage() {
     []
   )
 
-  // Debounced single-source-of-truth preview generator (1080x1350 PNG)
+  // Instant responsive CSS scaling via ResizeObserver (0ms typing latency)
   useEffect(() => {
-    if (!hydrated) return
-    let cancelled = false
-    setIsRenderingPreview(true)
-
-    const timer = window.setTimeout(async () => {
-      try {
-        const dataUrl = await renderPosterDataUrl('png')
-        if (!cancelled) {
-          setPreviewDataUrl(dataUrl)
-        }
-      } catch (err) {
-        console.error('Live preview render error:', err)
-      } finally {
-        if (!cancelled) {
-          setIsRenderingPreview(false)
-        }
+    const el = previewContainerRef.current
+    if (!el) return
+    const updateScale = () => {
+      const style = window.getComputedStyle(el)
+      const padX =
+        (parseFloat(style.paddingLeft) || 0) +
+        (parseFloat(style.paddingRight) || 0)
+      const availableWidth = Math.max(0, el.clientWidth - padX)
+      const isDesktop = window.innerWidth >= 1280
+      const maxHeightScale = isDesktop
+        ? Math.max(0.6, (window.innerHeight - 175) / 675)
+        : 1
+      if (availableWidth > 0) {
+        setPreviewScale(Math.min(1, availableWidth / 540, maxHeightScale))
       }
-    }, 250)
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
     }
-  }, [data, hydrated, renderPosterDataUrl])
+    updateScale()
+    const observer = new ResizeObserver(updateScale)
+    observer.observe(el)
+    window.addEventListener('resize', updateScale)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', updateScale)
+    }
+  }, [])
 
   // Close lightbox on Escape key
   useEffect(() => {
@@ -408,23 +412,29 @@ export default function AhliGiziPamfletPage() {
   }
 
   const handleResetDefault = () => {
-    const fresh = createDefaultDraft()
+    const fresh = createInitialData()
     setData(fresh)
     try {
       localStorage.removeItem(DRAFT_STORAGE_KEY)
     } catch {
       // ignore
     }
-    showToast('Form dikembalikan ke template default', 'success')
+    showToast('Form direset ke nilai awal (0 & -)', 'success')
   }
 
-  const getFreshPngDataUrl = async (): Promise<string> => {
-    if (!isRenderingPreview && previewDataUrl) {
-      return previewDataUrl
+  const handleOpenLightbox = async () => {
+    setIsLightboxOpen(true)
+    setLightboxDataUrl(null)
+    setIsLoadingLightbox(true)
+    try {
+      const url = await renderPosterDataUrl('png')
+      setLightboxDataUrl(url)
+    } catch {
+      showToast('Gagal menyiapkan gambar zoom HD', 'error')
+      setIsLightboxOpen(false)
+    } finally {
+      setIsLoadingLightbox(false)
     }
-    const url = await renderPosterDataUrl('png')
-    setPreviewDataUrl(url)
-    return url
   }
 
   const handleExport = async (format: 'png' | 'jpg') => {
@@ -434,10 +444,7 @@ export default function AhliGiziPamfletPage() {
     }
     setIsExporting(format)
     try {
-      const dataUrl =
-        format === 'png'
-          ? await getFreshPngDataUrl()
-          : await renderPosterDataUrl('jpg')
+      const dataUrl = await renderPosterDataUrl(format)
 
       const safeDate = data.tanggal || getJakartaTodayIso()
       const filename = `Menu_SPPG_${safeDate}.${format}`
@@ -999,28 +1006,18 @@ export default function AhliGiziPamfletPage() {
                     Live Preview Pamflet (Rasio 4:5)
                   </h2>
                   <p className="text-xs text-slate-500">
-                    {isRenderingPreview ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-                        <Loader2 size={12} className="animate-spin" />
-                        Memperbarui gambar HD 1080 × 1350 px...
-                      </span>
-                    ) : (
-                      <>
-                        Preview &amp; unduhan identik{' '}
-                        <span className="font-semibold text-slate-700">
-                          1080 × 1350 px HD
-                        </span>
-                      </>
-                    )}
+                    Pratinjau instan real-time (0ms) • Ekspor HD{' '}
+                    <span className="font-semibold text-slate-700">
+                      1080 × 1350 px
+                    </span>
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsLightboxOpen(true)}
-                    disabled={!previewDataUrl}
-                    className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 border border-amber-300 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                    onClick={handleOpenLightbox}
+                    className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
                   >
                     <ZoomIn size={15} />
                     Perbesar Preview (Zoom)
@@ -1031,10 +1028,17 @@ export default function AhliGiziPamfletPage() {
                     disabled={isExporting !== null}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
                   >
-                    <Download size={16} />
-                    {isExporting === 'png'
-                      ? 'Menyiapkan PNG...'
-                      : 'Download Foto Pamflet (PNG)'}
+                    {isExporting === 'png' ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        Menyiapkan HD...
+                      </>
+                    ) : (
+                      <>
+                        <Download size={16} />
+                        Download Foto Pamflet (PNG)
+                      </>
+                    )}
                   </button>
                   <button
                     type="button"
@@ -1042,33 +1046,54 @@ export default function AhliGiziPamfletPage() {
                     disabled={isExporting !== null}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
                   >
-                    <Download size={15} />
-                    {isExporting === 'jpg' ? 'Memproses...' : 'Download JPG'}
+                    {isExporting === 'jpg' ? (
+                      <>
+                        <Loader2 size={15} className="animate-spin" />
+                        Menyiapkan HD...
+                      </>
+                    ) : (
+                      <>
+                        <Download size={15} />
+                        Download JPG
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
 
-              {/* Single-Source-of-Truth Live Preview Image (exact 1080x1350 PNG output) */}
-              <div className="w-full">
-                {previewDataUrl ? (
-                  <div className="relative">
-                    <img
-                      src={previewDataUrl}
-                      alt="Live Preview Pamflet Menu Gizi"
-                      onClick={() => setIsLightboxOpen(true)}
-                      className={`w-full h-auto rounded-xl shadow-md ring-1 ring-slate-900/10 cursor-zoom-in transition-opacity duration-150 ${
-                        isRenderingPreview ? 'opacity-80' : 'opacity-100'
-                      }`}
-                    />
+              {/* Instant Real-Time 0ms Scaled HTML Poster Canvas */}
+              <div
+                ref={previewContainerRef}
+                className="w-full flex justify-center bg-transparent sm:bg-slate-100/90 rounded-2xl p-0 sm:p-4 border-0 sm:border sm:border-slate-200/80"
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleOpenLightbox}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleOpenLightbox()
+                    }
+                  }}
+                  title="Ketuk untuk perbesar preview HD"
+                  style={{
+                    width: `${Math.ceil(540 * previewScale)}px`,
+                    height: `${Math.ceil(675 * previewScale)}px`,
+                  }}
+                  className="relative rounded-xl border border-slate-200 overflow-hidden cursor-zoom-in"
+                >
+                  <div
+                    style={{
+                      width: '540px',
+                      height: '675px',
+                      transform: `scale(${previewScale})`,
+                      transformOrigin: 'top left',
+                    }}
+                  >
+                    <PamfletPosterCanvas data={data} posterRef={posterRef} />
                   </div>
-                ) : (
-                  <div className="w-full aspect-[4/5] rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center gap-2 text-slate-500">
-                    <Loader2 size={26} className="animate-spin text-emerald-600" />
-                    <span className="text-xs font-semibold">
-                      Merender Preview Pamflet HD (1080 × 1350 px)...
-                    </span>
-                  </div>
-                )}
+                </div>
               </div>
 
               {/* Mobile helper button back to form */}
@@ -1090,22 +1115,14 @@ export default function AhliGiziPamfletPage() {
 
             <AutoCaptionSharePanel
               data={data}
-              generatePosterPngDataUrl={getFreshPngDataUrl}
+              generatePosterPngDataUrl={() => renderPosterDataUrl('png')}
             />
           </div>
         </div>
       </div>
 
-      {/* Off-screen Fixed Master 540x675 Canvas (Single Source of Truth) */}
-      <div
-        aria-hidden="true"
-        className="fixed -left-[9999px] top-0 pointer-events-none select-none z-[-1]"
-      >
-        <PamfletPosterCanvas data={data} posterRef={posterRef} />
-      </div>
-
-      {/* Fullscreen Lightbox Modal (supports mobile pinch-to-zoom) */}
-      {isLightboxOpen && previewDataUrl ? (
+      {/* Fullscreen Lightbox Modal (on-demand HD render, supports mobile pinch-to-zoom) */}
+      {isLightboxOpen ? (
         <div
           className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-xs flex flex-col"
           onClick={() => setIsLightboxOpen(false)}
@@ -1129,7 +1146,11 @@ export default function AhliGiziPamfletPage() {
                 disabled={isExporting !== null}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
               >
-                <Download size={14} />
+                {isExporting === 'png' ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Download size={14} />
+                )}
                 PNG
               </button>
               <button
@@ -1138,7 +1159,11 @@ export default function AhliGiziPamfletPage() {
                 disabled={isExporting !== null}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer"
               >
-                <Download size={14} />
+                {isExporting === 'jpg' ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Download size={14} />
+                )}
                 JPG
               </button>
               <button
@@ -1157,12 +1182,19 @@ export default function AhliGiziPamfletPage() {
             className="flex-1 overflow-auto p-2 sm:p-6 flex items-center justify-center"
             style={{ touchAction: 'pinch-zoom pan-x pan-y' }}
           >
-            <img
-              src={previewDataUrl}
-              alt="Fullscreen Preview Pamflet Menu Gizi"
-              onClick={(e) => e.stopPropagation()}
-              className="max-w-full max-h-full w-auto h-auto rounded-xl shadow-2xl object-contain"
-            />
+            {isLoadingLightbox || !lightboxDataUrl ? (
+              <div className="flex flex-col items-center gap-2 text-white">
+                <Loader2 size={28} className="animate-spin text-amber-400" />
+                <span className="text-xs font-semibold">Menyiapkan HD...</span>
+              </div>
+            ) : (
+              <img
+                src={lightboxDataUrl}
+                alt="Fullscreen Preview Pamflet Menu Gizi"
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-full max-h-full w-auto h-auto rounded-xl object-contain"
+              />
+            )}
           </div>
         </div>
       ) : null}

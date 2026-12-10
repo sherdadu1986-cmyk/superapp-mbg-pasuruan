@@ -24,11 +24,10 @@ export function buildMenuCaptions(
   data: PamfletMenuData
 ): Record<SharePlatform, string> {
   const { hari, tanggal } = formatTanggalBadgeIndonesia(data.tanggal)
-  const items = data.menuItems.map((m) => m.trim()).filter(Boolean)
-  const bulletList =
-    items.length > 0
-      ? items.map((m) => `• ${m}`).join('\n')
-      : '• Menu Harian SPPG'
+  const items = data.menuItems
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0 && m !== '-')
+  const bulletList = items.map((m) => `• ${m}`).join('\n')
 
   const kecil = data.porsiKecil
   const besar = data.porsiBesar
@@ -37,13 +36,11 @@ export function buildMenuCaptions(
     '*MENU MAKAN BERGIZI GRATIS (MBG) HARI INI* 🍱',
     `📅 *${hari}, ${tanggal}*`,
     '🏢 *SPPG Pasuruan Wonorejo – Kidul Dalem*',
-    '',
-    '*Daftar Menu:*',
-    bulletList,
+    ...(items.length > 0 ? ['', '*Daftar Menu:*', bulletList] : []),
     '',
     '*Informasi Nilai Gizi:*',
-    `⚡ *Porsi Kecil:* Energi ${kecil.energi || '-'} kkal | Protein ${kecil.protein || '-'} gr | Lemak ${kecil.lemak || '-'} gr | Karbohidrat ${kecil.karbohidrat || '-'} gr | Serat ${kecil.serat || '-'} gr`,
-    `⭐ *Porsi Besar:* Energi ${besar.energi || '-'} kkal | Protein ${besar.protein || '-'} gr | Lemak ${besar.lemak || '-'} gr | Karbohidrat ${besar.karbohidrat || '-'} gr | Serat ${besar.serat || '-'} gr`,
+    `⚡ *Porsi Kecil:* Energi ${kecil.energi || '0'} kkal | Protein ${kecil.protein || '0'} gr | Lemak ${kecil.lemak || '0'} gr | Karbohidrat ${kecil.karbohidrat || '0'} gr | Serat ${kecil.serat || '0'} gr`,
+    `⭐ *Porsi Besar:* Energi ${besar.energi || '0'} kkal | Protein ${besar.protein || '0'} gr | Lemak ${besar.lemak || '0'} gr | Karbohidrat ${besar.karbohidrat || '0'} gr | Serat ${besar.serat || '0'} gr`,
     '',
     '_Gizi Sehat, Generasi Kuat_ 🇮🇩',
   ].join('\n')
@@ -53,12 +50,11 @@ export function buildMenuCaptions(
     `📅 ${hari}, ${tanggal}`,
     '',
     `Halo Ayah, Bunda, dan Adik-Adik hebat! Berikut sajian bergizi seimbang yang disiapkan khusus hari ini oleh SPPG Pasuruan Wonorejo – Kidul Dalem:`,
-    '',
-    bulletList,
+    ...(items.length > 0 ? ['', bulletList] : []),
     '',
     `📊 Ringkasan Gizi:`,
-    `• Porsi Kecil: ${kecil.energi || '-'} kkal (Protein ${kecil.protein || '-'}g | Lemak ${kecil.lemak || '-'}g | Karbo ${kecil.karbohidrat || '-'}g | Serat ${kecil.serat || '-'}g)`,
-    `• Porsi Besar: ${besar.energi || '-'} kkal (Protein ${besar.protein || '-'}g | Lemak ${besar.lemak || '-'}g | Karbo ${besar.karbohidrat || '-'}g | Serat ${besar.serat || '-'}g)`,
+    `• Porsi Kecil: ${kecil.energi || '0'} kkal (Protein ${kecil.protein || '0'}g | Lemak ${kecil.lemak || '0'}g | Karbo ${kecil.karbohidrat || '0'}g | Serat ${kecil.serat || '0'}g)`,
+    `• Porsi Besar: ${besar.energi || '0'} kkal (Protein ${besar.protein || '0'}g | Lemak ${besar.lemak || '0'}g | Karbo ${besar.karbohidrat || '0'}g | Serat ${besar.serat || '0'}g)`,
     '',
     `Yuk habiskan makanannya agar tumbuh sehat, cerdas, dan bertenaga! 💪😊`,
     '',
@@ -68,8 +64,8 @@ export function buildMenuCaptions(
   const tiktok = [
     `Spill menu MBG hari ini (${hari}, ${tanggal})! 🍱🔥`,
     '',
-    items.length > 0 ? items.join(' • ') : 'Menu Sehat Bergizi Seimbang',
-    `⚡ Porsi Kecil: ${kecil.energi || '-'} kkal (Serat ${kecil.serat || '-'} gr) | ⭐ Porsi Besar: ${besar.energi || '-'} kkal (Serat ${besar.serat || '-'} gr)`,
+    ...(items.length > 0 ? [items.join(' • ')] : []),
+    `⚡ Porsi Kecil: ${kecil.energi || '0'} kkal (Serat ${kecil.serat || '0'} gr) | ⭐ Porsi Besar: ${besar.energi || '0'} kkal (Serat ${besar.serat || '0'} gr)`,
     '',
     `Lauk lengkap, segar, dan terukur nutrisinya oleh Ahli Gizi SPPG Wonorejo! Gizi Sehat, Generasi Kuat 🇮🇩`,
     '',
@@ -352,11 +348,16 @@ export default function AutoCaptionSharePanel({
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
           >
             {sharingPlatform === 'whatsapp' ? (
-              <Loader2 size={16} className="animate-spin" />
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                Menyiapkan HD...
+              </>
             ) : (
-              <MessageCircle size={16} />
+              <>
+                <MessageCircle size={16} />
+                Bagikan ke Grup WA
+              </>
             )}
-            Bagikan ke Grup WA
           </button>
 
           {/* Instagram */}
@@ -367,11 +368,16 @@ export default function AutoCaptionSharePanel({
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 hover:brightness-105 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer"
           >
             {sharingPlatform === 'instagram' ? (
-              <Loader2 size={16} className="animate-spin" />
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                Menyiapkan HD...
+              </>
             ) : (
-              <Instagram size={16} />
+              <>
+                <Instagram size={16} />
+                Bagikan ke Instagram
+              </>
             )}
-            Bagikan ke Instagram
           </button>
 
           {/* TikTok */}
@@ -382,11 +388,16 @@ export default function AutoCaptionSharePanel({
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
           >
             {sharingPlatform === 'tiktok' ? (
-              <Loader2 size={16} className="animate-spin" />
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                Menyiapkan HD...
+              </>
             ) : (
-              <Music2 size={16} />
+              <>
+                <Music2 size={16} />
+                Bagikan ke TikTok
+              </>
             )}
-            Bagikan ke TikTok
           </button>
         </div>
       </div>
