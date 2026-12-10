@@ -15,7 +15,6 @@ import {
   Lock,
   Plus,
   RotateCcw,
-  Share2,
   ShieldCheck,
   Trash2,
   Upload,
@@ -27,6 +26,7 @@ import PamfletPosterCanvas, {
   GiziValues,
   LOCKED_INSTITUTION_LINE1,
   LOCKED_INSTITUTION_LINE2,
+  LOCKED_SOCIAL_HANDLE,
   PamfletMenuData,
 } from '@/components/ahli-gizi/PamfletPosterCanvas'
 import { useToast } from '@/components/toast'
@@ -74,15 +74,6 @@ function createDefaultDraft(): PamfletMenuData {
       protein: '24.8',
       lemak: '19.0',
       karbohidrat: '102.5',
-    },
-    socials: {
-      instagram: { enabled: true, handle: '@sppg.wonorejo' },
-      tiktok: { enabled: true, handle: '@sppg.wonorejo' },
-      socialOther: {
-        enabled: true,
-        platform: 'youtube',
-        handle: 'SPPG Wonorejo',
-      },
     },
   }
 }
@@ -190,36 +181,6 @@ export default function AhliGiziPamfletPage() {
             lemak: parsed.porsiBesar?.lemak ?? defaults.porsiBesar.lemak,
             karbohidrat:
               parsed.porsiBesar?.karbohidrat ?? defaults.porsiBesar.karbohidrat,
-          },
-          socials: {
-            instagram: {
-              enabled:
-                parsed.socials?.instagram?.enabled ??
-                defaults.socials.instagram.enabled,
-              handle:
-                parsed.socials?.instagram?.handle ??
-                defaults.socials.instagram.handle,
-            },
-            tiktok: {
-              enabled:
-                parsed.socials?.tiktok?.enabled ??
-                defaults.socials.tiktok.enabled,
-              handle:
-                parsed.socials?.tiktok?.handle ??
-                defaults.socials.tiktok.handle,
-            },
-            socialOther: {
-              enabled:
-                parsed.socials?.socialOther?.enabled ??
-                defaults.socials.socialOther.enabled,
-              platform:
-                parsed.socials?.socialOther?.platform === 'facebook'
-                  ? 'facebook'
-                  : 'youtube',
-              handle:
-                parsed.socials?.socialOther?.handle ??
-                defaults.socials.socialOther.handle,
-            },
           },
         })
         setDraftStatus('Draft terakhir dimuat')
@@ -597,6 +558,16 @@ export default function AhliGiziPamfletPage() {
                   </div>
                 </div>
               </div>
+
+              <div className="pt-1">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold">
+                  <Lock size={12} className="text-slate-600 shrink-0" />
+                  Footer Sosmed Paten: IG &amp; TikTok{' '}
+                  <span className="font-extrabold text-slate-900">
+                    {LOCKED_SOCIAL_HANDLE}
+                  </span>
+                </span>
+              </div>
             </section>
 
             {/* 2. Foto Ompreng (4:3 Landscape) & Watermark Dapur */}
@@ -877,190 +848,11 @@ export default function AhliGiziPamfletPage() {
               </div>
             </section>
 
-            {/* 4. Akun Media Sosial */}
-            <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3.5">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                <Share2 size={18} className="text-amber-600" />
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    4. Akun Media Sosial
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Centang kanal yang ingin ditampilkan pada footer bar bagian paling bawah poster.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {/* Instagram */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <label className="inline-flex items-center gap-2 min-w-[130px] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={data.socials.instagram.enabled}
-                      onChange={(e) =>
-                        setData((prev) => ({
-                          ...prev,
-                          socials: {
-                            ...prev.socials,
-                            instagram: {
-                              ...prev.socials.instagram,
-                              enabled: e.target.checked,
-                            },
-                          },
-                        }))
-                      }
-                      className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
-                    />
-                    <span className="text-xs font-bold text-slate-800">
-                      Instagram
-                    </span>
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!data.socials.instagram.enabled}
-                    value={data.socials.instagram.handle}
-                    onChange={(e) =>
-                      setData((prev) => ({
-                        ...prev,
-                        socials: {
-                          ...prev.socials,
-                          instagram: {
-                            ...prev.socials.instagram,
-                            handle: e.target.value,
-                          },
-                        },
-                      }))
-                    }
-                    placeholder="@sppg.wonorejo"
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
-                  />
-                </div>
-
-                {/* TikTok */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <label className="inline-flex items-center gap-2 min-w-[130px] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={data.socials.tiktok.enabled}
-                      onChange={(e) =>
-                        setData((prev) => ({
-                          ...prev,
-                          socials: {
-                            ...prev.socials,
-                            tiktok: {
-                              ...prev.socials.tiktok,
-                              enabled: e.target.checked,
-                            },
-                          },
-                        }))
-                      }
-                      className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
-                    />
-                    <span className="text-xs font-bold text-slate-800">
-                      TikTok
-                    </span>
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!data.socials.tiktok.enabled}
-                    value={data.socials.tiktok.handle}
-                    onChange={(e) =>
-                      setData((prev) => ({
-                        ...prev,
-                        socials: {
-                          ...prev.socials,
-                          tiktok: {
-                            ...prev.socials.tiktok,
-                            handle: e.target.value,
-                          },
-                        },
-                      }))
-                    }
-                    placeholder="@sppg.wonorejo"
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
-                  />
-                </div>
-
-                {/* Facebook / YouTube */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="flex items-center justify-between sm:justify-start gap-2 min-w-[130px]">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={data.socials.socialOther.enabled}
-                        onChange={(e) =>
-                          setData((prev) => ({
-                            ...prev,
-                            socials: {
-                              ...prev.socials,
-                              socialOther: {
-                                ...prev.socials.socialOther,
-                                enabled: e.target.checked,
-                              },
-                            },
-                          }))
-                        }
-                        className="w-4 h-4 rounded accent-[#0F172A] cursor-pointer"
-                      />
-                      <span className="text-xs font-bold text-slate-800">
-                        FB / YT
-                      </span>
-                    </label>
-
-                    <select
-                      value={data.socials.socialOther.platform}
-                      disabled={!data.socials.socialOther.enabled}
-                      onChange={(e) =>
-                        setData((prev) => ({
-                          ...prev,
-                          socials: {
-                            ...prev.socials,
-                            socialOther: {
-                              ...prev.socials.socialOther,
-                              platform:
-                                e.target.value === 'facebook'
-                                  ? 'facebook'
-                                  : 'youtube',
-                            },
-                          },
-                        }))
-                      }
-                      className="text-[11px] font-bold px-2 py-1 rounded-md border border-slate-300 bg-white text-slate-800"
-                    >
-                      <option value="youtube">YouTube</option>
-                      <option value="facebook">Facebook</option>
-                    </select>
-                  </div>
-
-                  <input
-                    type="text"
-                    disabled={!data.socials.socialOther.enabled}
-                    value={data.socials.socialOther.handle}
-                    onChange={(e) =>
-                      setData((prev) => ({
-                        ...prev,
-                        socials: {
-                          ...prev.socials,
-                          socialOther: {
-                            ...prev.socials.socialOther,
-                            handle: e.target.value,
-                          },
-                        },
-                      }))
-                    }
-                    placeholder="SPPG Wonorejo"
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
-                  />
-                </div>
-              </div>
-            </section>
-
-            {/* 5. Tabel Nilai Gizi (2 Kolom) */}
+            {/* 4. Tabel Nilai Gizi (2 Kolom) */}
             <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
               <div className="border-b border-slate-100 pb-3">
                 <h2 className="text-base font-bold text-slate-900">
-                  5. Nilai Gizi per Porsi (2 Kolom)
+                  4. Nilai Gizi per Porsi (2 Kolom)
                 </h2>
                 <p className="text-xs text-slate-500">
                   Isi kandungan gizi untuk Porsi Kecil (Balita/PAUD/SD Kls 1–3) dan Porsi Besar (SD Kls 4–6/SMP/SMA/Bumil/Busui).

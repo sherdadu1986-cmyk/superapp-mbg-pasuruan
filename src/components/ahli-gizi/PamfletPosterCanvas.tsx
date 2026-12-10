@@ -9,22 +9,6 @@ export interface GiziValues {
   karbohidrat: string
 }
 
-export interface SocialMediaConfig {
-  instagram: {
-    enabled: boolean
-    handle: string
-  }
-  tiktok: {
-    enabled: boolean
-    handle: string
-  }
-  socialOther: {
-    enabled: boolean
-    platform: 'facebook' | 'youtube'
-    handle: string
-  }
-}
-
 export interface PamfletMenuData {
   logoUrl: string
   tanggal: string // YYYY-MM-DD
@@ -37,11 +21,11 @@ export interface PamfletMenuData {
   menuItems: string[]
   porsiKecil: GiziValues
   porsiBesar: GiziValues
-  socials: SocialMediaConfig
 }
 
 export const LOCKED_INSTITUTION_LINE1 = 'BADAN GIZI NASIONAL'
 export const LOCKED_INSTITUTION_LINE2 = 'SPPG PASURUAN WONOREJO WONOREJO'
+export const LOCKED_SOCIAL_HANDLE = '@sppg_kiduldalem wonorejo'
 
 interface PamfletPosterCanvasProps {
   data: PamfletMenuData
@@ -119,6 +103,108 @@ function SpoonForkWatermarkSvg() {
         <path d="M68 24 V44" />
         <ellipse cx="106" cy="46" rx="14" ry="22" />
         <path d="M106 68 V146" />
+      </g>
+    </svg>
+  )
+}
+
+/* Line-art Mangkuk Nasi / Sup Hangat dengan uap tipis + bintang kecil (kiri atas / samping judul) */
+function SoupBowlLineArtSvg() {
+  return (
+    <svg
+      width="92"
+      height="92"
+      viewBox="0 0 100 100"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="absolute top-[56px] left-2 opacity-[0.10] pointer-events-none select-none z-0 text-[#D97706]"
+    >
+      <g
+        transform="rotate(-10 50 55)"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {/* Bowl */}
+        <path d="M20 52 H80 C80 71 67 82 50 82 C33 82 20 71 20 52 Z" />
+        <path d="M36 82 L39 88 H61 L64 82" />
+        <path d="M27 52 C32 41 68 41 73 52" />
+        {/* Rising steam */}
+        <path d="M38 35 C35 28 42 25 39 18" />
+        <path d="M50 32 C47 24 54 21 51 14" />
+        <path d="M62 35 C59 28 66 25 63 18" />
+        {/* Sparkle star accents */}
+        <path d="M18 30 L20 25 L22 30 L27 32 L22 34 L20 39 L18 34 L13 32 Z" />
+        <circle cx="80" cy="28" r="2.2" fill="currentColor" />
+      </g>
+    </svg>
+  )
+}
+
+/* Line-art Apel / Jeruk & Daun Segar (samping kiri foto ompreng) */
+function FruitLeafLineArtSvg() {
+  return (
+    <svg
+      width="86"
+      height="86"
+      viewBox="0 0 100 100"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="absolute top-[226px] -left-2 opacity-[0.09] pointer-events-none select-none z-0 text-[#16213E]"
+    >
+      <g
+        transform="rotate(-14 50 50)"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {/* Apple / Citrus Silhouette */}
+        <path d="M50 34 C41 28 24 33 24 52 C24 72 37 82 47 80 C49 79.5 51 79.5 53 80 C63 82 76 72 76 52 C76 33 59 28 50 34 Z" />
+        {/* Stem */}
+        <path d="M50 34 C50 24 54 18 60 15" />
+        {/* Fresh Leaf */}
+        <path d="M51 26 C44 14 29 14 25 22 C33 28 43 29 51 26 Z" />
+        <path d="M31 22 C37 22 44 24 49 26" />
+        {/* Subtle highlight arc */}
+        <path d="M33 46 C31 53 33 61 37 66" />
+      </g>
+    </svg>
+  )
+}
+
+/* Line-art Gelas Susu & Wortel Segar (samping kanan foto ompreng / kondimen) */
+function CarrotMilkLineArtSvg() {
+  return (
+    <svg
+      width="88"
+      height="88"
+      viewBox="0 0 100 100"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      className="absolute top-[220px] -right-1.5 opacity-[0.10] pointer-events-none select-none z-0 text-[#D97706]"
+    >
+      <g
+        transform="rotate(12 50 50)"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {/* Milk Glass + Straw */}
+        <path d="M26 36 H54 L50 82 H30 L26 36 Z" />
+        <path d="M27.5 48 C34 45 45 51 52.5 48" />
+        <path d="M44 36 L52 17 L61 14" />
+        {/* Carrot beside Milk Glass */}
+        <path d="M68 42 C76 42 82 48 80 56 L68 83 C66 86 63 85 63 82 L61 52 C60.5 46 63 42 68 42 Z" />
+        <path d="M70 42 C68 34 63 31 60 32" />
+        <path d="M71 42 C72 33 77 30 81 31" />
+        <path d="M65 56 H72" />
+        <path d="M65 66 H70" />
       </g>
     </svg>
   )
@@ -366,35 +452,6 @@ function TikTokIcon() {
   )
 }
 
-function FacebookIcon() {
-  return (
-    <svg
-      width="11"
-      height="11"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-    </svg>
-  )
-}
-
-function YouTubeIcon() {
-  return (
-    <svg
-      width="11"
-      height="11"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.33z" />
-      <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" fill="#16213E" />
-    </svg>
-  )
-}
-
 function NutritionCard({
   title,
   variant,
@@ -483,42 +540,6 @@ export default function PamfletPosterCanvas({
   const itemCount = visibleItems.length
   const denseItems = itemCount >= 7
 
-  const activeSocials: Array<{
-    key: string
-    icon: React.ReactNode
-    handle: string
-  }> = []
-
-  if (data.socials.instagram.enabled && data.socials.instagram.handle.trim()) {
-    activeSocials.push({
-      key: 'instagram',
-      icon: <InstagramIcon />,
-      handle: data.socials.instagram.handle.trim(),
-    })
-  }
-  if (data.socials.tiktok.enabled && data.socials.tiktok.handle.trim()) {
-    activeSocials.push({
-      key: 'tiktok',
-      icon: <TikTokIcon />,
-      handle: data.socials.tiktok.handle.trim(),
-    })
-  }
-  if (
-    data.socials.socialOther.enabled &&
-    data.socials.socialOther.handle.trim()
-  ) {
-    activeSocials.push({
-      key: 'socialOther',
-      icon:
-        data.socials.socialOther.platform === 'youtube' ? (
-          <YouTubeIcon />
-        ) : (
-          <FacebookIcon />
-        ),
-      handle: data.socials.socialOther.handle.trim(),
-    })
-  }
-
   return (
     <div
       ref={posterRef}
@@ -541,8 +562,11 @@ export default function PamfletPosterCanvas({
         />
       ) : null}
 
-      {/* Top-right Transparent Spoon & Fork Line-Art */}
+      {/* Background Culinary & Nutrition Line-Art Watermark Layer (z-0) */}
       <SpoonForkWatermarkSvg />
+      <SoupBowlLineArtSvg />
+      <FruitLeafLineArtSvg />
+      <CarrotMilkLineArtSvg />
 
       {/* Bottom-left & Bottom-right Navy + Amber Corner Waves */}
       <CornerWavesSvg />
@@ -731,27 +755,25 @@ export default function PamfletPosterCanvas({
         </div>
       </div>
 
-      {/* 5. CENTERED BOTTOM SOCIAL MEDIA BAR */}
-      <footer className="relative z-20 px-14 pb-2.5 pt-0.5 flex items-center justify-center flex-nowrap gap-x-3.5 min-h-[28px] overflow-hidden">
-        {activeSocials.length > 0 ? (
-          activeSocials.map((soc) => (
-            <div
-              key={soc.key}
-              className="inline-flex items-center gap-1.5 min-w-0"
-            >
-              <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
-                {soc.icon}
-              </span>
-              <span className="text-[10.5px] font-bold text-[#111827] tracking-tight truncate">
-                {soc.handle}
-              </span>
-            </div>
-          ))
-        ) : (
-          <span className="text-[9.5px] font-bold tracking-wider uppercase text-slate-500">
-            {LOCKED_INSTITUTION_LINE1} • {LOCKED_INSTITUTION_LINE2}
+      {/* 5. LOCKED SOCIAL MEDIA BAR (INSTAGRAM & TIKTOK ONLY) */}
+      <footer className="relative z-20 px-12 pb-3 pt-0.5 flex items-center justify-center gap-6 min-h-[28px]">
+        <div className="inline-flex items-center gap-1.5">
+          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
+            <InstagramIcon />
           </span>
-        )}
+          <span className="text-[10.5px] font-bold text-[#111827] tracking-tight whitespace-nowrap">
+            {LOCKED_SOCIAL_HANDLE}
+          </span>
+        </div>
+
+        <div className="inline-flex items-center gap-1.5">
+          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
+            <TikTokIcon />
+          </span>
+          <span className="text-[10.5px] font-bold text-[#111827] tracking-tight whitespace-nowrap">
+            {LOCKED_SOCIAL_HANDLE}
+          </span>
+        </div>
       </footer>
     </div>
   )
