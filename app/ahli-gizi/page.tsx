@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toJpeg, toPng } from 'html-to-image'
 import {
   ArrowDown,
@@ -12,6 +12,7 @@ import {
   FileImage,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Lock,
   Plus,
   RotateCcw,
@@ -19,6 +20,7 @@ import {
   Trash2,
   Upload,
   Utensils,
+  X,
   ZoomIn,
 } from 'lucide-react'
 import PamfletPosterCanvas, {
@@ -134,10 +136,11 @@ export default function AhliGiziPamfletPage() {
   const [hydrated, setHydrated] = useState(false)
   const [draftStatus, setDraftStatus] = useState<string>('')
   const [isExporting, setIsExporting] = useState<'png' | 'jpg' | null>(null)
-  const [previewScale, setPreviewScale] = useState<number>(1)
+  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null)
+  const [isRenderingPreview, setIsRenderingPreview] = useState<boolean>(true)
+  const [isLightboxOpen, setIsLightboxOpen] = useState<boolean>(false)
 
   const posterRef = useRef<HTMLDivElement | null>(null)
-  const previewContainerRef = useRef<HTMLDivElement | null>(null)
   const previewSectionRef = useRef<HTMLDivElement | null>(null)
   const formSectionRef = useRef<HTMLDivElement | null>(null)
 
@@ -223,33 +226,86 @@ export default function AhliGiziPamfletPage() {
     }
   }, [data, hydrated])
 
-  // Observe preview container width & viewport height so full 4:5 poster fits unclipped
-  useEffect(() => {
-    const el = previewContainerRef.current
-    if (!el) return
-    const updateScale = () => {
-      const style = window.getComputedStyle(el)
-      const padX =
-        (parseFloat(style.paddingLeft) || 0) +
-        (parseFloat(style.paddingRight) || 0)
-      const availableWidth = Math.max(0, el.clientWidth - padX)
-      const isDesktopSticky = window.innerWidth >= 1280
-      const maxHeightScale = isDesktopSticky
-        ? Math.max(0.55, (window.innerHeight - 175) / 675)
-        : 1
-      if (availableWidth > 0) {
-        setPreviewScale(Math.min(1, availableWidth / 540, maxHeightScale))
+  const renderPosterDataUrl = useCallback(
+    async (format: 'png' | 'jpg'): Promise<string> => {
+      const node = posterRef.current
+      if (!node) {
+        throw new Error('Canvas poster belum siap')
       }
-    }
-    updateScale()
-    const observer = new ResizeObserver(updateScale)
-    observer.observe(el)
-    window.addEventListener('resize', updateScale)
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready
+      }
+
+      // Ensure all <img> assets inside offscreen master poster have decoded
+      const imgs = Array.from(node.querySelectorAll('img'))
+      await Promise.all(
+        imgs.map(
+          (img) =>
+            img.complete ||
+            new Promise<void>((resolve) => {
+              img.addEventListener('load', () => resolve(), { once: true })
+              img.addEventListener('error', () => resolve(), { once: true })
+            })
+        )
+      )
+
+      const commonOptions = {
+        width: 540,
+        height: 675,
+        canvasWidth: 540,
+        canvasHeight: 675,
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor: '#FFFFFF',
+        skipAutoScale: true,
+      }
+
+      // Warm-up pass ensures local webfonts & embedded images serialize crisply
+      await toPng(node, commonOptions)
+
+      return format === 'png'
+        ? toPng(node, commonOptions)
+        : toJpeg(node, { ...commonOptions, quality: 0.95 })
+    },
+    []
+  )
+
+  // Debounced single-source-of-truth preview generator (1080x1350 PNG)
+  useEffect(() => {
+    if (!hydrated) return
+    let cancelled = false
+    setIsRenderingPreview(true)
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const dataUrl = await renderPosterDataUrl('png')
+        if (!cancelled) {
+          setPreviewDataUrl(dataUrl)
+        }
+      } catch (err) {
+        console.error('Live preview render error:', err)
+      } finally {
+        if (!cancelled) {
+          setIsRenderingPreview(false)
+        }
+      }
+    }, 250)
+
     return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', updateScale)
+      cancelled = true
+      window.clearTimeout(timer)
     }
-  }, [])
+  }, [data, hydrated, renderPosterDataUrl])
+
+  // Close lightbox on Escape key
+  useEffect(() => {
+    if (!isLightboxOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsLightboxOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isLightboxOpen])
 
   const tanggalBadge = formatTanggalBadgeIndonesia(data.tanggal)
 
@@ -354,32 +410,13 @@ export default function AhliGiziPamfletPage() {
     showToast('Form dikembalikan ke template default', 'success')
   }
 
-  const renderPosterDataUrl = async (format: 'png' | 'jpg'): Promise<string> => {
-    const node = posterRef.current
-    if (!node) {
-      throw new Error('Canvas poster belum siap')
+  const getFreshPngDataUrl = async (): Promise<string> => {
+    if (!isRenderingPreview && previewDataUrl) {
+      return previewDataUrl
     }
-    if (document.fonts && document.fonts.ready) {
-      await document.fonts.ready
-    }
-
-    const commonOptions = {
-      width: 540,
-      height: 675,
-      canvasWidth: 540,
-      canvasHeight: 675,
-      pixelRatio: 2,
-      cacheBust: true,
-      backgroundColor: '#FFFFFF',
-      skipAutoScale: true,
-    }
-
-    // Warm-up pass ensures local webfonts & embedded images serialize crisply
-    await toPng(node, commonOptions)
-
-    return format === 'png'
-      ? toPng(node, commonOptions)
-      : toJpeg(node, { ...commonOptions, quality: 0.95 })
+    const url = await renderPosterDataUrl('png')
+    setPreviewDataUrl(url)
+    return url
   }
 
   const handleExport = async (format: 'png' | 'jpg') => {
@@ -389,7 +426,10 @@ export default function AhliGiziPamfletPage() {
     }
     setIsExporting(format)
     try {
-      const dataUrl = await renderPosterDataUrl(format)
+      const dataUrl =
+        format === 'png'
+          ? await getFreshPngDataUrl()
+          : await renderPosterDataUrl('jpg')
 
       const safeDate = data.tanggal || getJakartaTodayIso()
       const filename = `Menu_SPPG_${safeDate}.${format}`
@@ -942,23 +982,41 @@ export default function AhliGiziPamfletPage() {
             ref={previewSectionRef}
             className="xl:col-span-6 space-y-5"
           >
-            <div className="bg-white border border-slate-200 rounded-2xl px-1 py-2 sm:p-5 shadow-sm space-y-3 sm:space-y-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-1.5 sm:p-5 shadow-sm space-y-3 sm:space-y-4">
               {/* Preview Toolbar + Download Actions */}
-              <div className="px-2 sm:px-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="px-1.5 sm:px-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <FileImage size={18} className="text-emerald-600" />
                     Live Preview Pamflet (Rasio 4:5)
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Hasil unduhan resolusi HD{' '}
-                    <span className="font-semibold text-slate-700">
-                      1080 × 1350 px
-                    </span>
+                    {isRenderingPreview ? (
+                      <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                        <Loader2 size={12} className="animate-spin" />
+                        Memperbarui gambar HD 1080 × 1350 px...
+                      </span>
+                    ) : (
+                      <>
+                        Preview &amp; unduhan identik{' '}
+                        <span className="font-semibold text-slate-700">
+                          1080 × 1350 px HD
+                        </span>
+                      </>
+                    )}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsLightboxOpen(true)}
+                    disabled={!previewDataUrl}
+                    className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-900 border border-amber-300 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    <ZoomIn size={15} />
+                    Perbesar Preview (Zoom)
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleExport('png')}
@@ -982,29 +1040,27 @@ export default function AhliGiziPamfletPage() {
                 </div>
               </div>
 
-              {/* Scaled 4:5 Poster Viewport */}
-              <div
-                ref={previewContainerRef}
-                className="w-full flex justify-center bg-transparent sm:bg-slate-100/90 rounded-2xl p-0 sm:p-4 border-0 sm:border sm:border-slate-200/80"
-              >
-                <div
-                  style={{
-                    width: `${Math.ceil(540 * previewScale)}px`,
-                    height: `${Math.ceil(675 * previewScale)}px`,
-                  }}
-                  className="relative rounded-xl shadow-[0_14px_38px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/10 overflow-hidden"
-                >
-                  <div
-                    style={{
-                      width: '540px',
-                      height: '675px',
-                      transform: `scale(${previewScale})`,
-                      transformOrigin: 'top left',
-                    }}
-                  >
-                    <PamfletPosterCanvas data={data} posterRef={posterRef} />
+              {/* Single-Source-of-Truth Live Preview Image (exact 1080x1350 PNG output) */}
+              <div className="w-full">
+                {previewDataUrl ? (
+                  <div className="relative">
+                    <img
+                      src={previewDataUrl}
+                      alt="Live Preview Pamflet Menu Gizi"
+                      onClick={() => setIsLightboxOpen(true)}
+                      className={`w-full h-auto rounded-xl shadow-md ring-1 ring-slate-900/10 cursor-zoom-in transition-opacity duration-150 ${
+                        isRenderingPreview ? 'opacity-80' : 'opacity-100'
+                      }`}
+                    />
                   </div>
-                </div>
+                ) : (
+                  <div className="w-full aspect-[4/5] rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center gap-2 text-slate-500">
+                    <Loader2 size={26} className="animate-spin text-emerald-600" />
+                    <span className="text-xs font-semibold">
+                      Merender Preview Pamflet HD (1080 × 1350 px)...
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Mobile helper button back to form */}
@@ -1026,11 +1082,82 @@ export default function AhliGiziPamfletPage() {
 
             <AutoCaptionSharePanel
               data={data}
-              generatePosterPngDataUrl={() => renderPosterDataUrl('png')}
+              generatePosterPngDataUrl={getFreshPngDataUrl}
             />
           </div>
         </div>
       </div>
+
+      {/* Off-screen Fixed Master 540x675 Canvas (Single Source of Truth) */}
+      <div
+        aria-hidden="true"
+        className="fixed -left-[9999px] top-0 pointer-events-none select-none z-[-1]"
+      >
+        <PamfletPosterCanvas data={data} posterRef={posterRef} />
+      </div>
+
+      {/* Fullscreen Lightbox Modal (supports mobile pinch-to-zoom) */}
+      {isLightboxOpen && previewDataUrl ? (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-xs flex flex-col"
+          onClick={() => setIsLightboxOpen(false)}
+        >
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-900/95 border-b border-slate-800 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <p className="text-sm font-bold leading-tight">
+                Preview Pamflet HD (1080 × 1350 px)
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Gunakan dua jari (pinch) di HP untuk zoom atau geser detail gambar.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleExport('png')}
+                disabled={isExporting !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                <Download size={14} />
+                PNG
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExport('jpg')}
+                disabled={isExporting !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer"
+              >
+                <Download size={14} />
+                JPG
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLightboxOpen(false)}
+                aria-label="Tutup Preview"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white text-slate-900 hover:bg-slate-200 text-xs font-bold cursor-pointer"
+              >
+                <X size={15} />
+                Tutup
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="flex-1 overflow-auto p-2 sm:p-6 flex items-center justify-center"
+            style={{ touchAction: 'pinch-zoom pan-x pan-y' }}
+          >
+            <img
+              src={previewDataUrl}
+              alt="Fullscreen Preview Pamflet Menu Gizi"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-full w-auto h-auto rounded-xl shadow-2xl object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
