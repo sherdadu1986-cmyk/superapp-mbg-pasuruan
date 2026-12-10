@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react'
 import {
+  Archive,
   Check,
   Copy,
   Instagram,
@@ -102,11 +103,13 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 interface AutoCaptionSharePanelProps {
   data: PamfletMenuData
   generatePosterPngDataUrl: () => Promise<string>
+  onSaveArchive?: (pngDataUrl: string, captionWa: string) => Promise<void>
 }
 
 export default function AutoCaptionSharePanel({
   data,
   generatePosterPngDataUrl,
+  onSaveArchive,
 }: AutoCaptionSharePanelProps) {
   const { showToast } = useToast()
   const [activeTab, setActiveTab] = useState<SharePlatform>('whatsapp')
@@ -117,6 +120,7 @@ export default function AutoCaptionSharePanel({
   const [sharingPlatform, setSharingPlatform] = useState<SharePlatform | null>(
     null
   )
+  const [isSavingArchiveOnly, setIsSavingArchiveOnly] = useState(false)
 
   const autoCaptions = useMemo(() => buildMenuCaptions(data), [data])
 
@@ -159,6 +163,11 @@ export default function AutoCaptionSharePanel({
       const pngDataUrl = await generatePosterPngDataUrl()
       const safeDate = data.tanggal || 'hari-ini'
       const filename = `Menu_SPPG_${safeDate}.png`
+
+      // Auto-archive in background to Supabase Storage & arsip_menu_gizi when sharing to WhatsApp
+      if (platform === 'whatsapp' && onSaveArchive) {
+        void onSaveArchive(pngDataUrl, targetCaption)
+      }
 
       const res = await fetch(pngDataUrl)
       const blob = await res.blob()
@@ -383,7 +392,7 @@ export default function AutoCaptionSharePanel({
           {/* TikTok */}
           <button
             type="button"
-            disabled={sharingPlatform !== null}
+            disabled={sharingPlatform !== null || isSavingArchiveOnly}
             onClick={() => handleSmartShare('tiktok')}
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer"
           >
@@ -400,6 +409,44 @@ export default function AutoCaptionSharePanel({
             )}
           </button>
         </div>
+
+        {/* Optional Archive Without Sharing */}
+        {onSaveArchive ? (
+          <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <p className="text-[11px] text-slate-500">
+              Ingin menjadwalkan menu besok lebih awal tanpa mengirim ke grup?
+            </p>
+            <button
+              type="button"
+              disabled={sharingPlatform !== null || isSavingArchiveOnly}
+              onClick={async () => {
+                setIsSavingArchiveOnly(true)
+                try {
+                  const pngDataUrl = await generatePosterPngDataUrl()
+                  await onSaveArchive(pngDataUrl, getCaptionFor('whatsapp'))
+                } catch (err) {
+                  console.error('Archive-only error:', err)
+                  showToast('Gagal menyimpan pamflet ke Arsip', 'error')
+                } finally {
+                  setIsSavingArchiveOnly(false)
+                }
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-60 text-indigo-900 border border-indigo-200 text-xs font-bold transition-colors cursor-pointer shrink-0"
+            >
+              {isSavingArchiveOnly ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" />
+                  Menyimpan Arsip...
+                </>
+              ) : (
+                <>
+                  <Archive size={14} />
+                  Simpan ke Arsip Tanpa Share
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
       </div>
     </section>
   )

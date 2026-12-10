@@ -32,6 +32,8 @@ import PamfletPosterCanvas, {
   PamfletMenuData,
 } from '@/components/ahli-gizi/PamfletPosterCanvas'
 import AutoCaptionSharePanel from '@/components/ahli-gizi/AutoCaptionSharePanel'
+import ArsipMenuSection from '@/components/ahli-gizi/ArsipMenuSection'
+import { saveArsipMenuGizi } from '@/lib/arsip-menu-gizi'
 import { useToast } from '@/components/toast'
 
 const DRAFT_STORAGE_KEY = 'sppg_ahli_gizi_pamflet_draft_v3'
@@ -308,7 +310,38 @@ export default function AhliGiziPamfletPage() {
     const observer = new ResizeObserver(updateScale)
     observer.observe(el)
     window.addEventListener('resize', updateScale)
-    return () => {
+    const handleArchivePamflet = async (
+    pngDataUrl: string,
+    captionWa: string
+  ) => {
+    const targetDate = data.tanggal || getJakartaTodayIso()
+    const badge = formatTanggalBadgeIndonesia(targetDate)
+    const res = await saveArsipMenuGizi({
+      pngDataUrl,
+      tanggalMenu: targetDate,
+      hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
+      items: data.menuItems,
+      porsiKecil: data.porsiKecil,
+      porsiBesar: data.porsiBesar,
+      captionWa,
+    })
+
+    window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+
+    if (res.savedToCloud) {
+      showToast(
+        'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
+        'success'
+      )
+    } else {
+      showToast(
+        'Pamflet tersimpan di cache arsip lokal (jalankan SQL arsip_menu_gizi di Supabase untuk sync cloud).',
+        'warning'
+      )
+    }
+  }
+
+  return () => {
       observer.disconnect()
       window.removeEventListener('resize', updateScale)
     }
@@ -321,7 +354,38 @@ export default function AhliGiziPamfletPage() {
       if (e.key === 'Escape') setIsLightboxOpen(false)
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    const handleArchivePamflet = async (
+    pngDataUrl: string,
+    captionWa: string
+  ) => {
+    const targetDate = data.tanggal || getJakartaTodayIso()
+    const badge = formatTanggalBadgeIndonesia(targetDate)
+    const res = await saveArsipMenuGizi({
+      pngDataUrl,
+      tanggalMenu: targetDate,
+      hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
+      items: data.menuItems,
+      porsiKecil: data.porsiKecil,
+      porsiBesar: data.porsiBesar,
+      captionWa,
+    })
+
+    window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+
+    if (res.savedToCloud) {
+      showToast(
+        'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
+        'success'
+      )
+    } else {
+      showToast(
+        'Pamflet tersimpan di cache arsip lokal (jalankan SQL arsip_menu_gizi di Supabase untuk sync cloud).',
+        'warning'
+      )
+    }
+  }
+
+  return () => window.removeEventListener('keydown', onKeyDown)
   }, [isLightboxOpen])
 
   const tanggalBadge = formatTanggalBadgeIndonesia(data.tanggal)
@@ -473,6 +537,37 @@ export default function AhliGiziPamfletPage() {
       )
     } finally {
       setIsExporting(null)
+    }
+  }
+
+  const handleArchivePamflet = async (
+    pngDataUrl: string,
+    captionWa: string
+  ) => {
+    const targetDate = data.tanggal || getJakartaTodayIso()
+    const badge = formatTanggalBadgeIndonesia(targetDate)
+    const res = await saveArsipMenuGizi({
+      pngDataUrl,
+      tanggalMenu: targetDate,
+      hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
+      items: data.menuItems,
+      porsiKecil: data.porsiKecil,
+      porsiBesar: data.porsiBesar,
+      captionWa,
+    })
+
+    window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+
+    if (res.savedToCloud) {
+      showToast(
+        'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
+        'success'
+      )
+    } else {
+      showToast(
+        'Pamflet tersimpan di cache arsip lokal (jalankan SQL arsip_menu_gizi di Supabase untuk sync cloud).',
+        'warning'
+      )
     }
   }
 
@@ -1121,9 +1216,13 @@ export default function AhliGiziPamfletPage() {
             <AutoCaptionSharePanel
               data={data}
               generatePosterPngDataUrl={() => renderPosterDataUrl('png')}
+              onSaveArchive={handleArchivePamflet}
             />
           </div>
         </div>
+
+        {/* Bottom Archive Section */}
+        <ArsipMenuSection />
       </div>
 
       {/* Fullscreen Lightbox Modal (on-demand HD render, supports mobile pinch-to-zoom) */}
