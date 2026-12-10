@@ -236,17 +236,24 @@ export default function AhliGiziPamfletPage() {
         await document.fonts.ready
       }
 
-      // Ensure all <img> assets inside offscreen master poster have decoded
+      // Ensure all <img> assets inside offscreen master poster have decoded (important on iOS Safari)
       const imgs = Array.from(node.querySelectorAll('img'))
       await Promise.all(
-        imgs.map(
-          (img) =>
-            img.complete ||
-            new Promise<void>((resolve) => {
+        imgs.map(async (img) => {
+          if (!img.complete) {
+            await new Promise<void>((resolve) => {
               img.addEventListener('load', () => resolve(), { once: true })
               img.addEventListener('error', () => resolve(), { once: true })
             })
-        )
+          }
+          if (typeof img.decode === 'function') {
+            try {
+              await img.decode()
+            } catch {
+              // ignore decode rejection on already broken images
+            }
+          }
+        })
       )
 
       const commonOptions = {
@@ -256,12 +263,13 @@ export default function AhliGiziPamfletPage() {
         canvasHeight: 675,
         pixelRatio: 2,
         cacheBust: true,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: '#ffffff',
         skipAutoScale: true,
       }
 
-      // Warm-up pass ensures local webfonts & embedded images serialize crisply
+      // Two-pass render (warm-up first, capture second) ensures WebKit/iOS loads fonts & base64 images cleanly
       await toPng(node, commonOptions)
+      await new Promise((resolve) => window.setTimeout(resolve, 40))
 
       return format === 'png'
         ? toPng(node, commonOptions)

@@ -499,7 +499,7 @@ function NutritionCard({
   ]
 
   return (
-    <div className="rounded-2xl overflow-hidden shadow-sm border border-slate-100 bg-white">
+    <div className="rounded-2xl overflow-hidden border border-slate-200/90 bg-white">
       <div className="bg-[#16213E] text-white px-3 py-1.5 flex items-center gap-2 font-extrabold text-[13px]">
         {variant === 'kecil' ? (
           <svg
@@ -600,7 +600,7 @@ export default function PamfletPosterCanvas({
       {/* 1. TOP HEADER (LOCKED BGN + SPPG SINGLE-LINE | TOP-RIGHT DATE PILL) */}
       <header className="relative z-20 px-4 pt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-white shadow-xs ring-1 ring-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-9 h-9 rounded-full bg-white border border-slate-200/90 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src={data.logoUrl || '/logo-bgn.png'}
               alt="Logo Badan Gizi Nasional"
@@ -618,7 +618,7 @@ export default function PamfletPosterCanvas({
         </div>
 
         {/* Top-Right Date Pill */}
-        <div className="bg-white shadow-sm border border-slate-100 rounded-full px-3 py-1 inline-flex items-center gap-1.5 shrink-0">
+        <div className="bg-white border border-slate-200/90 rounded-full px-3 py-1 inline-flex items-center gap-1.5 shrink-0">
           <span className="w-4 h-4 rounded-full bg-[#1E293B] text-white flex items-center justify-center shrink-0">
             <svg
               width="9"
@@ -717,7 +717,7 @@ export default function PamfletPosterCanvas({
       {/* 3. VERTICAL CENTERED TRAY PHOTO (420x230 FIXED) + LOCKED 2-ROW MENU PILLS BELOW */}
       <div className="relative z-20 px-4 flex flex-col items-center">
         {/* Centered Landscape Tray Frame (w-[420px] h-[230px]) */}
-        <div className="w-[420px] h-[230px] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 shadow-md border border-amber-200/70 shrink-0">
+        <div className="w-[420px] h-[230px] mx-auto rounded-3xl bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1.5 border-2 border-[#FDE68A] shrink-0">
           <div className="relative w-full h-full rounded-2xl overflow-hidden bg-slate-100">
             <img
               src={data.foodPhotoUrl || '/menu-today.png'}
@@ -738,7 +738,7 @@ export default function PamfletPosterCanvas({
           const renderPill = (item: string, idx: number) => (
             <div
               key={`${idx}-${item}`}
-              className={`bg-white rounded-full shadow-sm border border-slate-100 inline-flex items-center gap-1.5 ${
+              className={`bg-white rounded-full border border-slate-200/90 inline-flex items-center gap-1.5 ${
                 denseItems ? 'px-2.5 py-1' : 'px-3.5 py-1.5'
               }`}
             >
@@ -805,7 +805,7 @@ export default function PamfletPosterCanvas({
       {/* 5. LOCKED SOCIAL MEDIA BAR (CENTERED WHITE AREA ABOVE CORNERS) */}
       <footer className="relative z-20 px-14 pb-3 flex items-center justify-center gap-5 min-h-[28px]">
         <div className="inline-flex items-center gap-1.5">
-          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
+          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0">
             <InstagramIcon />
           </span>
           <span className="text-[11.5px] font-bold text-[#111827] tracking-tight whitespace-nowrap">
@@ -814,7 +814,7 @@ export default function PamfletPosterCanvas({
         </div>
 
         <div className="inline-flex items-center gap-1.5">
-          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0 shadow-xs">
+          <span className="w-5 h-5 rounded-full bg-[#16213E] text-white flex items-center justify-center shrink-0">
             <TikTokIcon />
           </span>
           <span className="text-[11.5px] font-bold text-[#111827] tracking-tight whitespace-nowrap">
