@@ -104,8 +104,13 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
     }
   }, [])
 
-  // If inside isolated sub-app route /lap-keu or standalone /mode-tv, bypass BGN wrapper layout completely
-  if (pathname && (pathname.startsWith('/lap-keu') || pathname.startsWith('/mode-tv'))) {
+  // If inside isolated routes (/lap-keu, /mode-tv, public /daftar-relawan), bypass BGN wrapper layout completely
+  if (
+    pathname &&
+    (pathname.startsWith('/lap-keu') ||
+      pathname.startsWith('/mode-tv') ||
+      pathname.startsWith('/daftar-relawan'))
+  ) {
     return <>{children}</>
   }
 

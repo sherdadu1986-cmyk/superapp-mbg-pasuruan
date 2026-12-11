@@ -1,4 +1,9 @@
 import { supabase } from './supabase'
+import {
+  clearLegacyRelawanLocalStorage,
+  formatNamaKapitalRapi,
+  normalizeStatusRelawan,
+} from './relawan-sppg'
 
 // ─── Type Definitions ───────────────────────────────────────
 
@@ -1254,49 +1259,43 @@ export interface RelawanSppg {
   id: string
   nama_lengkap: string
   nik?: string | null
-  divisi: string
-  email?: string | null
+  no_kk?: string | null
+  jenis_kelamin?: string | null
   tempat_lahir?: string | null
   tanggal_lahir?: string | null
-  status: 'Aktif' | 'Cuti' | 'Non-Aktif'
+  nama_ibu_kandung?: string | null
+  divisi: string
+  email?: string | null
+  status: 'Aktif' | 'Cuti' | 'Nonaktif' | 'Non-Aktif'
   no_hp?: string | null
   pendidikan_terakhir?: string | null
   mulai_bekerja?: string | null
   alamat?: string | null
+  kode_pos?: string | null
+  status_perkawinan?: string | null
+  golongan_darah?: string | null
+  npwp?: string | null
   no_bpjstk?: string | null
   no_rekening_bni?: string | null
   created_at?: string
+  updated_at?: string
 }
 
 export const INITIAL_RELAWAN_DATA: RelawanSppg[] = []
 
 export async function fetchRelawanSppgList(): Promise<RelawanSppg[]> {
-  try {
-    const { data, error } = await supabase
-      .from('relawan_sppg')
-      .select('*')
-      .order('created_at', { ascending: true })
+  clearLegacyRelawanLocalStorage()
+  const { data, error } = await supabase
+    .from('relawan_sppg')
+    .select('*')
+    .order('created_at', { ascending: false })
 
-    if (error) {
-      console.error('Fetch Relawan Error:', error)
-    } else if (data) {
-      return data
-    }
-  } catch (err) {
-    console.error('Exception fetching relawan_sppg:', err)
+  if (error) {
+    console.error('Fetch Relawan Error:', error)
+    return []
   }
 
-  if (typeof window !== 'undefined') {
-    const stored = localStorage.getItem('sppg_relawan_list')
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored)
-        if (Array.isArray(parsed)) return parsed
-      } catch {}
-    }
-  }
-
-  return []
+  return (data || []) as RelawanSppg[]
 }
 
 function normalizeDateStr(val: any): string {
@@ -1321,45 +1320,50 @@ function normalizeDateStr(val: any): string {
 }
 
 export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<RelawanSppg> {
+  clearLegacyRelawanLocalStorage()
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   const isEdit = !!(item.id && uuidRegex.test(item.id))
 
   const cleanNik = item.nik ? String(item.nik).replace(/[^0-9]/g, '').trim() : null
+  const cleanKk = item.no_kk ? String(item.no_kk).replace(/[^0-9]/g, '').trim() : null
   const cleanHp = item.no_hp ? String(item.no_hp).replace(/[^0-9]/g, '').trim() : null
-  const cleanBpjstk = item.no_bpjstk ? String(item.no_bpjstk).replace(/[^0-9]/g, '').trim() : null
+  const cleanKodePos = item.kode_pos ? String(item.kode_pos).replace(/[^0-9]/g, '').trim() : null
   const cleanRekening = item.no_rekening_bni ? String(item.no_rekening_bni).replace(/[^0-9]/g, '').trim() : null
 
   const cleanTglLahir = item.tanggal_lahir ? normalizeDateStr(item.tanggal_lahir) : null
   const cleanMulaiBekerja = item.mulai_bekerja ? normalizeDateStr(item.mulai_bekerja) : null
 
-  const payload: any = {
-    nama_lengkap: item.nama_lengkap,
+  const payload: Record<string, any> = {
+    nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap || ''),
     nik: cleanNik,
-    divisi: item.divisi || 'PENGOLAHAN',
-    email: item.email || null,
-    tempat_lahir: item.tempat_lahir || null,
+    no_kk: cleanKk || null,
+    jenis_kelamin: item.jenis_kelamin || 'Laki-laki',
+    tempat_lahir: item.tempat_lahir?.trim() || null,
     tanggal_lahir: cleanTglLahir || null,
-    status: item.status || 'Aktif',
+    nama_ibu_kandung: item.nama_ibu_kandung ? formatNamaKapitalRapi(item.nama_ibu_kandung) : null,
+    divisi: item.divisi || 'Persiapan',
+    email: item.email?.trim() || null,
+    status: normalizeStatusRelawan(item.status),
     no_hp: cleanHp || null,
-    pendidikan_terakhir: item.pendidikan_terakhir || null,
+    alamat: item.alamat?.trim() || null,
+    kode_pos: cleanKodePos || null,
+    status_perkawinan: item.status_perkawinan || 'Belum Kawin',
+    golongan_darah: item.golongan_darah || 'Tidak Tahu',
+    npwp: item.npwp?.trim() || null,
+    pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
     mulai_bekerja: cleanMulaiBekerja || null,
-    alamat: item.alamat || null,
-    no_bpjstk: cleanBpjstk || null,
     no_rekening_bni: cleanRekening || null,
-  }
-
-  if (isEdit && item.id) {
-    payload.id = item.id
+    updated_at: new Date().toISOString(),
   }
 
   let dbData: RelawanSppg | null = null
   let dbError: any = null
 
-  if (isEdit) {
+  if (isEdit && item.id) {
     const { data, error } = await supabase
       .from('relawan_sppg')
       .update(payload)
-      .eq('id', payload.id)
+      .eq('id', item.id)
       .select()
       .single()
     dbData = data
@@ -1383,117 +1387,74 @@ export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<Relaw
     throw new Error('Supabase tidak mengembalikan data relawan.')
   }
 
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('sppg_relawan_list')
-      const currentList: RelawanSppg[] = stored ? JSON.parse(stored) : []
-      let updatedList: RelawanSppg[] = []
-      if (isEdit) {
-        updatedList = currentList.map(r => r.id === dbData!.id ? dbData! : r)
-      } else {
-        updatedList = [dbData, ...currentList.filter(r => r.id !== dbData!.id)]
-      }
-      localStorage.setItem('sppg_relawan_list', JSON.stringify(updatedList))
-      window.dispatchEvent(new Event('storage'))
-    } catch {}
-  }
-
   return dbData
 }
 
 export async function deleteRelawanSppg(id: string): Promise<boolean> {
-  if (typeof window !== 'undefined') {
-    const stored = localStorage.getItem('sppg_relawan_list')
-    if (stored) {
-      try {
-        const currentList: RelawanSppg[] = JSON.parse(stored) || []
-        const filtered = currentList.filter(r => r.id !== id && r.nik !== id)
-        localStorage.setItem('sppg_relawan_list', JSON.stringify(filtered))
-        window.dispatchEvent(new Event('storage'))
-      } catch {}
-    }
+  clearLegacyRelawanLocalStorage()
+  const { error } = await supabase.from('relawan_sppg').delete().or(`id.eq.${id},nik.eq.${id}`)
+  if (error) {
+    console.error('Error deleting relawan:', error)
+    throw error
   }
-
-  try {
-    const { error } = await supabase.from('relawan_sppg').delete().or(`id.eq.${id},nik.eq.${id}`)
-    if (error) console.error('Error deleting relawan:', error)
-  } catch (err) {
-    console.warn('Supabase relawan_sppg delete warning:', err)
-  }
-
   return true
 }
 
 export async function bulkSaveRelawanSppg(items: Partial<RelawanSppg>[]): Promise<{ success: boolean; error?: any; data?: RelawanSppg[] }> {
+  clearLegacyRelawanLocalStorage()
   if (!items || items.length === 0) return { success: false }
 
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
   const cleanedRows = items.map((item) => {
-    const { id, ...rest } = item
     const cleanNik = String(item.nik || '').replace(/[^0-9]/g, '').trim()
+    const cleanKk = String(item.no_kk || '').replace(/[^0-9]/g, '').trim()
     const cleanHp = String(item.no_hp || '').replace(/[^0-9]/g, '').trim()
-    const cleanBpjstk = String(item.no_bpjstk || '').replace(/[^0-9]/g, '').trim()
+    const cleanKodePos = String(item.kode_pos || '').replace(/[^0-9]/g, '').trim()
     const cleanRekening = String(item.no_rekening_bni || '').replace(/[^0-9]/g, '').trim()
 
-    const payload: any = {
-      ...rest,
+    const payload: Record<string, any> = {
+      nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap || ''),
       nik: cleanNik,
-      no_hp: cleanHp,
-      no_bpjstk: cleanBpjstk,
-      no_rekening_bni: cleanRekening,
-      status: item.status || 'Aktif',
-      divisi: item.divisi || 'PENGOLAHAN'
+      no_kk: cleanKk || null,
+      jenis_kelamin: item.jenis_kelamin || 'Laki-laki',
+      tempat_lahir: item.tempat_lahir?.trim() || null,
+      tanggal_lahir: item.tanggal_lahir ? normalizeDateStr(item.tanggal_lahir) : null,
+      nama_ibu_kandung: item.nama_ibu_kandung ? formatNamaKapitalRapi(item.nama_ibu_kandung) : null,
+      email: item.email?.trim() || null,
+      no_hp: cleanHp || null,
+      alamat: item.alamat?.trim() || null,
+      kode_pos: cleanKodePos || null,
+      status_perkawinan: item.status_perkawinan || 'Belum Kawin',
+      golongan_darah: item.golongan_darah || 'Tidak Tahu',
+      npwp: item.npwp?.trim() || null,
+      pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
+      divisi: item.divisi || 'Persiapan',
+      status: normalizeStatusRelawan(item.status),
+      mulai_bekerja: item.mulai_bekerja ? normalizeDateStr(item.mulai_bekerja) : null,
+      no_rekening_bni: cleanRekening || null,
+      updated_at: new Date().toISOString(),
     }
 
-    if (id && uuidRegex.test(id)) {
-      payload.id = id
+    if (item.id && uuidRegex.test(item.id)) {
+      payload.id = item.id
     }
 
     return payload
   })
 
-  // Sync to local storage for local fallback
-  if (typeof window !== 'undefined') {
-    const currentList = await fetchRelawanSppgList()
-    const existingMap = new Map<string, RelawanSppg>()
-    currentList.forEach(r => {
-      const key = r.nik || r.id
-      if (key) existingMap.set(key, r)
-    })
-    cleanedRows.forEach(r => {
-      const key = r.nik || r.id || `rel-${Date.now()}`
-      if (key) {
-        const prev = existingMap.get(key)
-        existingMap.set(key, { ...prev, ...r } as RelawanSppg)
-      }
-    })
-    const updatedList = Array.from(existingMap.values())
-    localStorage.setItem('sppg_relawan_list', JSON.stringify(updatedList))
-    window.dispatchEvent(new Event('storage'))
-  }
-
   try {
-    const { data: insertedData, error: insertError } = await supabase
+    const { data: upsertData, error: upsertError } = await supabase
       .from('relawan_sppg')
-      .insert(cleanedRows)
+      .upsert(cleanedRows, { onConflict: 'nik' })
       .select()
 
-    if (insertError) {
-      console.error('Gagal Insert Relawan Supabase:', insertError)
-      const { data: upsertData, error: upsertError } = await supabase
-        .from('relawan_sppg')
-        .upsert(cleanedRows)
-        .select()
-
-      if (upsertError) {
-        console.error('Gagal Upsert Relawan Supabase:', upsertError)
-        return { success: false, error: insertError }
-      }
-      return { success: true, data: upsertData || [] }
+    if (upsertError) {
+      console.error('Gagal Upsert Relawan Supabase:', upsertError)
+      return { success: false, error: upsertError }
     }
 
-    return { success: true, data: insertedData || [] }
+    return { success: true, data: (upsertData || []) as RelawanSppg[] }
   } catch (err) {
     console.error('Exception bulkSaveRelawanSppg:', err)
     return { success: false, error: err }

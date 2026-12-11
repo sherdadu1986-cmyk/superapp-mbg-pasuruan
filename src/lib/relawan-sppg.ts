@@ -1,0 +1,345 @@
+import { supabase } from './supabase'
+
+export const DIVISI_RELAWAN_SPPG_19 = [
+  'Pengawas Gizi',
+  'Pengawas Keuangan',
+  'Asisten Lapangan (Aslap)',
+  'Admin',
+  'Koordinator Persiapan',
+  'Persiapan',
+  'Koordinator Pengolahan',
+  'Pengolahan',
+  'Juru Utama Masak (Koki)',
+  'Koordinator Pemorsian',
+  'Pemorsian',
+  'Packing',
+  'Driver',
+  'Helper',
+  'Koordinator Cuci Ompreng',
+  'Cuci Ompreng',
+  'Koordinator Kebersihan',
+  'Kebersihan',
+  'Keamanan',
+] as const
+
+export const JENIS_KELAMIN_OPTIONS = ['Laki-laki', 'Perempuan'] as const
+
+export const STATUS_PERKAWINAN_OPTIONS = [
+  'Belum Kawin',
+  'Kawin',
+  'Cerai Hidup',
+  'Cerai Mati',
+] as const
+
+export const GOLONGAN_DARAH_OPTIONS = ['A', 'B', 'AB', 'O', 'Tidak Tahu'] as const
+
+export const PENDIDIKAN_TERAKHIR_OPTIONS = [
+  'SD/Sederajat',
+  'SMP/Sederajat',
+  'SMA/SMK',
+  'S1',
+  'Lainnya',
+] as const
+
+export const STATUS_KEAKTIFAN_OPTIONS = ['Aktif', 'Cuti', 'Nonaktif'] as const
+
+export type RelawanStatusValue = 'Aktif' | 'Cuti' | 'Nonaktif' | 'Non-Aktif'
+
+export interface RelawanBiodata {
+  id?: string
+  // Bagian A. Data Identitas Pribadi
+  nama_lengkap: string
+  nik: string
+  no_kk: string
+  jenis_kelamin: string
+  tempat_lahir: string
+  tanggal_lahir: string
+  nama_ibu_kandung: string
+  email: string
+  no_hp: string
+  // Bagian B. Data Kependudukan
+  alamat: string
+  kode_pos: string
+  status_perkawinan: string
+  golongan_darah: string
+  npwp: string
+  // Bagian C. Data Pendidikan
+  pendidikan_terakhir: string
+  // Bagian D. Data Kepegawaian
+  divisi: string
+  status: RelawanStatusValue
+  mulai_bekerja: string
+  no_rekening_bni: string
+  no_bpjstk?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export function getJakartaTodayIso(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+  } catch {
+    return new Date().toISOString().slice(0, 10)
+  }
+}
+
+export function createEmptyRelawanBiodata(): RelawanBiodata {
+  return {
+    nama_lengkap: '',
+    nik: '',
+    no_kk: '',
+    jenis_kelamin: 'Laki-laki',
+    tempat_lahir: '',
+    tanggal_lahir: '',
+    nama_ibu_kandung: '',
+    email: '',
+    no_hp: '',
+    alamat: '',
+    kode_pos: '',
+    status_perkawinan: 'Belum Kawin',
+    golongan_darah: 'Tidak Tahu',
+    npwp: '',
+    pendidikan_terakhir: 'SMA/SMK',
+    divisi: DIVISI_RELAWAN_SPPG_19[0],
+    status: 'Aktif',
+    mulai_bekerja: getJakartaTodayIso(),
+    no_rekening_bni: '',
+  }
+}
+
+export function digitsOnly(val: unknown): string {
+  return String(val ?? '').replace(/[^0-9]/g, '').trim()
+}
+
+export function formatNamaKapitalRapi(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase()
+}
+
+export function normalizeStatusRelawan(val: unknown): 'Aktif' | 'Cuti' | 'Nonaktif' {
+  const s = String(val || 'Aktif').trim().toLowerCase()
+  if (s === 'cuti') return 'Cuti'
+  if (s === 'nonaktif' || s === 'non-aktif' || s === 'non aktif') return 'Nonaktif'
+  return 'Aktif'
+}
+
+export function normalizeRelawanRecord(raw: any): RelawanBiodata {
+  return {
+    id: raw?.id ? String(raw.id) : undefined,
+    nama_lengkap: String(raw?.nama_lengkap || ''),
+    nik: digitsOnly(raw?.nik),
+    no_kk: digitsOnly(raw?.no_kk),
+    jenis_kelamin: String(raw?.jenis_kelamin || ''),
+    tempat_lahir: String(raw?.tempat_lahir || ''),
+    tanggal_lahir: raw?.tanggal_lahir ? String(raw.tanggal_lahir).slice(0, 10) : '',
+    nama_ibu_kandung: String(raw?.nama_ibu_kandung || ''),
+    email: String(raw?.email || ''),
+    no_hp: digitsOnly(raw?.no_hp),
+    alamat: String(raw?.alamat || ''),
+    kode_pos: digitsOnly(raw?.kode_pos),
+    status_perkawinan: String(raw?.status_perkawinan || ''),
+    golongan_darah: String(raw?.golongan_darah || ''),
+    npwp: String(raw?.npwp || ''),
+    pendidikan_terakhir: String(raw?.pendidikan_terakhir || ''),
+    divisi: String(raw?.divisi || ''),
+    status: normalizeStatusRelawan(raw?.status),
+    mulai_bekerja: raw?.mulai_bekerja ? String(raw.mulai_bekerja).slice(0, 10) : '',
+    no_rekening_bni: digitsOnly(raw?.no_rekening_bni),
+    no_bpjstk: digitsOnly(raw?.no_bpjstk),
+    created_at: raw?.created_at ? String(raw.created_at) : undefined,
+    updated_at: raw?.updated_at ? String(raw.updated_at) : undefined,
+  }
+}
+
+export function validateRelawanFieldErrors(
+  data: RelawanBiodata,
+  options?: { duplicateNikName?: string | null }
+): Record<string, string> {
+  const errors: Record<string, string> = {}
+
+  if (!data.nama_lengkap.trim() || data.nama_lengkap.trim().length < 2) {
+    errors.nama_lengkap = 'Nama lengkap wajib diisi'
+  }
+
+  const cleanNik = digitsOnly(data.nik)
+  if (!/^\d{16}$/.test(cleanNik)) {
+    errors.nik = `NIK wajib tepat 16 digit angka (saat ini ${cleanNik.length} digit)`
+  } else if (options?.duplicateNikName) {
+    errors.nik = `NIK sudah terdaftar atas nama ${options.duplicateNikName}`
+  }
+
+  const cleanKk = digitsOnly(data.no_kk)
+  if (!/^\d{16}$/.test(cleanKk)) {
+    errors.no_kk = `Nomor KK wajib tepat 16 digit angka (saat ini ${cleanKk.length} digit)`
+  }
+
+  if (!JENIS_KELAMIN_OPTIONS.includes(data.jenis_kelamin as any)) {
+    errors.jenis_kelamin = 'Pilih jenis kelamin'
+  }
+
+  if (!data.tempat_lahir.trim()) {
+    errors.tempat_lahir = 'Tempat lahir wajib diisi'
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_lahir.trim())) {
+    errors.tanggal_lahir = 'Tanggal lahir wajib diisi'
+  }
+
+  if (!data.nama_ibu_kandung.trim()) {
+    errors.nama_ibu_kandung = 'Nama ibu kandung wajib diisi'
+  }
+
+  if (data.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
+    errors.email = 'Format email tidak valid'
+  }
+
+  const cleanHp = digitsOnly(data.no_hp)
+  if (!/^(08|628)\d{7,13}$/.test(cleanHp)) {
+    errors.no_hp = 'Nomor HP/WA wajib diawali 08 atau 628 (9–15 digit)'
+  }
+
+  if (!data.alamat.trim() || data.alamat.trim().length < 8) {
+    errors.alamat = 'Alamat domisili lengkap wajib diisi'
+  }
+
+  const cleanKodePos = digitsOnly(data.kode_pos)
+  if (cleanKodePos && !/^\d{5}$/.test(cleanKodePos)) {
+    errors.kode_pos = 'Kode Pos harus tepat 5 digit angka'
+  }
+
+  if (!data.pendidikan_terakhir.trim()) {
+    errors.pendidikan_terakhir = 'Pilih pendidikan terakhir'
+  }
+
+  if (!data.divisi.trim()) {
+    errors.divisi = 'Pilih divisi penugasan'
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.mulai_bekerja.trim())) {
+    errors.mulai_bekerja = 'Tanggal mulai bekerja wajib diisi'
+  }
+
+  return errors
+}
+
+export function getSectionCompletionStats(data: RelawanBiodata) {
+  const partADone =
+    Boolean(data.nama_lengkap.trim()) &&
+    /^\d{16}$/.test(digitsOnly(data.nik)) &&
+    /^\d{16}$/.test(digitsOnly(data.no_kk)) &&
+    JENIS_KELAMIN_OPTIONS.includes(data.jenis_kelamin as any) &&
+    Boolean(data.tempat_lahir.trim()) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_lahir) &&
+    Boolean(data.nama_ibu_kandung.trim()) &&
+    /^(08|628)\d{7,13}$/.test(digitsOnly(data.no_hp))
+
+  const partBDone =
+    data.alamat.trim().length >= 8 &&
+    Boolean(data.status_perkawinan.trim()) &&
+    Boolean(data.golongan_darah.trim()) &&
+    (!digitsOnly(data.kode_pos) || /^\d{5}$/.test(digitsOnly(data.kode_pos)))
+
+  const partCDone = Boolean(data.pendidikan_terakhir.trim())
+
+  const partDDone =
+    Boolean(data.divisi.trim()) &&
+    Boolean(data.status.trim()) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(data.mulai_bekerja)
+
+  const completedCount = [partADone, partBDone, partCDone, partDDone].filter(Boolean).length
+
+  return {
+    partADone,
+    partBDone,
+    partCDone,
+    partDDone,
+    completedCount,
+    totalParts: 4,
+    percent: Math.round((completedCount / 4) * 100),
+  }
+}
+
+export function clearLegacyRelawanLocalStorage(): void {
+  if (typeof window === 'undefined') return
+  const keys = ['sppg_relawan_list', 'relawan_sppg_data', 'sppg_relawan_sppg_cache']
+  for (const k of keys) {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function checkDuplicateRelawanNik(
+  nikInput: string,
+  excludeId?: string
+): Promise<{ isDuplicate: boolean; existingName: string | null }> {
+  const cleanNik = digitsOnly(nikInput)
+  if (!/^\d{16}$/.test(cleanNik)) {
+    return { isDuplicate: false, existingName: null }
+  }
+  try {
+    let query = supabase
+      .from('relawan_sppg')
+      .select('id, nama_lengkap, nik')
+      .eq('nik', cleanNik)
+      .limit(2)
+    if (excludeId) {
+      query = query.neq('id', excludeId)
+    }
+    const { data, error } = await query
+    if (error || !data || data.length === 0) {
+      return { isDuplicate: false, existingName: null }
+    }
+    return {
+      isDuplicate: true,
+      existingName: String(data[0].nama_lengkap || 'Relawan Terdaftar'),
+    }
+  } catch {
+    return { isDuplicate: false, existingName: null }
+  }
+}
+
+export async function resetAllRelawanSppg(): Promise<void> {
+  clearLegacyRelawanLocalStorage()
+  const { error } = await supabase
+    .from('relawan_sppg')
+    .delete()
+    .neq('id', '00000000-0000-0000-0000-000000000000')
+  if (error) {
+    throw new Error(error.message || 'Gagal mereset data relawan di Supabase')
+  }
+}
+
+export function buildRelawanSupabasePayload(item: RelawanBiodata): Record<string, any> {
+  return {
+    nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap),
+    nik: digitsOnly(item.nik),
+    no_kk: digitsOnly(item.no_kk) || null,
+    jenis_kelamin: item.jenis_kelamin || 'Laki-laki',
+    tempat_lahir: item.tempat_lahir.trim() || null,
+    tanggal_lahir: item.tanggal_lahir || null,
+    nama_ibu_kandung: item.nama_ibu_kandung ? formatNamaKapitalRapi(item.nama_ibu_kandung) : null,
+    email: item.email.trim() || null,
+    no_hp: digitsOnly(item.no_hp) || null,
+    alamat: item.alamat.trim() || null,
+    kode_pos: digitsOnly(item.kode_pos) || null,
+    status_perkawinan: item.status_perkawinan || 'Belum Kawin',
+    golongan_darah: item.golongan_darah || 'Tidak Tahu',
+    npwp: item.npwp.trim() || null,
+    pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
+    divisi: item.divisi || DIVISI_RELAWAN_SPPG_19[0],
+    status: normalizeStatusRelawan(item.status),
+    mulai_bekerja: item.mulai_bekerja || null,
+    no_rekening_bni: digitsOnly(item.no_rekening_bni) || null,
+    updated_at: new Date().toISOString(),
+  }
+}
