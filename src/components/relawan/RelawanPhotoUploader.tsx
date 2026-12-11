@@ -1,19 +1,23 @@
 'use client'
 
 import React, { useRef, useState } from 'react'
-import { Camera, CheckCircle2, Loader2, RefreshCw, Trash2, Upload, User } from 'lucide-react'
+import { AlertCircle, Camera, CheckCircle2, Loader2, RefreshCw, Trash2, Upload, User } from 'lucide-react'
 import { uploadRelawanProfilePhoto } from '@/lib/relawan-photo'
 
 interface RelawanPhotoUploaderProps {
   fotoUrl: string
   nik?: string
   onChangeUrl: (nextUrl: string) => void
+  validationError?: string | null
+  containerRef?: React.RefObject<HTMLDivElement | null>
 }
 
 export default function RelawanPhotoUploader({
   fotoUrl,
   nik,
   onChangeUrl,
+  validationError,
+  containerRef,
 }: RelawanPhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -57,8 +61,18 @@ export default function RelawanPhotoUploader({
     setErrorMsg(null)
   }
 
+  const activeError = errorMsg || (!fotoUrl && validationError ? validationError : null)
+
   return (
-    <div className="bg-slate-50/90 border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-center gap-4">
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      className={`rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-center gap-4 border transition-colors focus:outline-none ${
+        activeError
+          ? 'bg-rose-50/70 border-rose-400 ring-2 ring-rose-500/20'
+          : 'bg-slate-50/90 border-slate-200'
+      }`}
+    >
       <input
         ref={inputRef}
         type="file"
@@ -74,7 +88,9 @@ export default function RelawanPhotoUploader({
         className={`relative w-28 h-28 rounded-2xl overflow-hidden shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
           fotoUrl
             ? 'border-2 border-emerald-300 bg-white shadow-xs'
-            : 'border-2 border-dashed border-slate-300 bg-white hover:border-blue-400'
+            : activeError
+              ? 'border-2 border-dashed border-rose-400 bg-white hover:border-rose-500'
+              : 'border-2 border-dashed border-slate-300 bg-white hover:border-blue-400'
         }`}
         title={fotoUrl ? 'Klik untuk ganti pas foto' : 'Klik untuk unggah pas foto'}
       >
@@ -95,7 +111,7 @@ export default function RelawanPhotoUploader({
               <User size={20} />
             </div>
             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-500">
-              <Camera size={11} /> Pas Foto
+              <Camera size={11} /> Pas Foto *
             </span>
           </div>
         )}
@@ -105,10 +121,10 @@ export default function RelawanPhotoUploader({
       <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
         <div>
           <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">
-            Pas Foto / Foto Profil Relawan
+            Pas Foto / Foto Profil Relawan <span className="text-rose-500">*</span>
           </h4>
           <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
-            Pilih foto dari galeri HP atau kamera. Otomatis dikompresi ke maks. 600×600 px (JPG ringan) &amp; disimpan ke cloud.
+            Wajib diunggah dari galeri HP atau kamera. Otomatis dikompresi ke maks. 600×600 px (JPG ringan) &amp; disimpan ke cloud.
           </p>
         </div>
 
@@ -143,8 +159,11 @@ export default function RelawanPhotoUploader({
           </p>
         ) : null}
 
-        {errorMsg ? (
-          <p className="text-[11px] font-semibold text-rose-600">{errorMsg}</p>
+        {activeError ? (
+          <p className="text-xs font-bold text-rose-600 flex items-center justify-center sm:justify-start gap-1">
+            <AlertCircle size={13} className="shrink-0" />
+            <span>{activeError}</span>
+          </p>
         ) : null}
       </div>
     </div>

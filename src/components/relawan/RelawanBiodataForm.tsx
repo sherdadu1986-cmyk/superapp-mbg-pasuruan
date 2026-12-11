@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   Briefcase,
@@ -15,18 +15,21 @@ import {
 import {
   checkDuplicateRelawanNik,
   digitsOnly,
-  DIVISI_RELAWAN_SPPG_19,
+  DIVISI_RELAWAN,
   formatNamaKapitalRapi,
   getSectionCompletionStats,
   GOLONGAN_DARAH_OPTIONS,
   JENIS_KELAMIN_OPTIONS,
   PENDIDIKAN_TERAKHIR_OPTIONS,
+  STANDARD_PENDIDIKAN_OPTIONS,
   STATUS_KEAKTIFAN_OPTIONS,
   STATUS_PERKAWINAN_OPTIONS,
   validateRelawanFieldErrors,
   type RelawanBiodata,
 } from '@/lib/relawan-sppg'
 import RelawanPhotoUploader from '@/components/relawan/RelawanPhotoUploader'
+
+const STANDARD_EDU_SET = new Set<string>(STANDARD_PENDIDIKAN_OPTIONS)
 
 interface RelawanBiodataFormProps {
   value: RelawanBiodata
@@ -55,9 +58,25 @@ export default function RelawanBiodataForm({
   const [showErrors, setShowErrors] = useState(false)
   const [duplicateNikName, setDuplicateNikName] = useState<string | null>(null)
   const [checkingNik, setCheckingNik] = useState(false)
+  const [isLainnyaEdu, setIsLainnyaEdu] = useState<boolean>(() => {
+    const trimmed = String(value.pendidikan_terakhir || '').trim()
+    return Boolean(trimmed) && !STANDARD_EDU_SET.has(trimmed)
+  })
+  const photoContainerRef = useRef<HTMLDivElement | null>(null)
 
   const cleanNik = digitsOnly(value.nik)
   const cleanKk = digitsOnly(value.no_kk)
+  const cleanBni = digitsOnly(value.no_rekening_bni)
+
+  // Sync Lainnya state automatically when editing existing record with custom education
+  useEffect(() => {
+    const trimmed = String(value.pendidikan_terakhir || '').trim()
+    if (trimmed && !STANDARD_EDU_SET.has(trimmed)) {
+      setIsLainnyaEdu(true)
+    } else if (STANDARD_EDU_SET.has(trimmed)) {
+      setIsLainnyaEdu(false)
+    }
+  }, [editingId, value.pendidikan_terakhir])
 
   // Real-time anti-duplicate check when 16-digit NIK is entered
   useEffect(() => {
@@ -113,6 +132,7 @@ export default function RelawanBiodataForm({
       nama_ibu_kandung: formatNamaKapitalRapi(value.nama_ibu_kandung),
       no_hp: digitsOnly(value.no_hp),
       kode_pos: digitsOnly(value.kode_pos),
+      pendidikan_terakhir: value.pendidikan_terakhir.trim().replace(/\s+/g, ' '),
       no_rekening_bni: digitsOnly(value.no_rekening_bni),
     }
     onChange(formatted)
@@ -121,6 +141,10 @@ export default function RelawanBiodataForm({
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       setShowErrors(true)
+      if (errors.foto_url && photoContainerRef.current) {
+        photoContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        photoContainerRef.current.focus()
+      }
       return
     }
 
@@ -197,6 +221,8 @@ export default function RelawanBiodataForm({
           fotoUrl={value.foto_url}
           nik={value.nik}
           onChangeUrl={(nextUrl) => updateField('foto_url', nextUrl)}
+          validationError={fieldErrors.foto_url || null}
+          containerRef={photoContainerRef}
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -530,7 +556,7 @@ export default function RelawanBiodataForm({
           </span>
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              Bagian C. Data Pendidikan
+              Bagian C. Data Pendidikan <span className="text-rose-500">*</span>
             </h3>
             <p className="text-[11px] text-slate-500">Pilih jenjang pendidikan terakhir yang ditempuh.</p>
           </div>
@@ -538,12 +564,28 @@ export default function RelawanBiodataForm({
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {PENDIDIKAN_TERAKHIR_OPTIONS.map((edu) => {
-            const active = value.pendidikan_terakhir === edu
+            const active =
+              edu === 'Lainnya'
+                ? isLainnyaEdu
+                : !isLainnyaEdu && value.pendidikan_terakhir === edu
             return (
               <button
                 key={edu}
                 type="button"
-                onClick={() => updateField('pendidikan_terakhir', edu)}
+                onClick={() => {
+                  if (edu === 'Lainnya') {
+                    setIsLainnyaEdu(true)
+                    if (
+                      STANDARD_EDU_SET.has(value.pendidikan_terakhir.trim()) ||
+                      value.pendidikan_terakhir.trim().toLowerCase() === 'lainnya'
+                    ) {
+                      updateField('pendidikan_terakhir', '')
+                    }
+                  } else {
+                    setIsLainnyaEdu(false)
+                    updateField('pendidikan_terakhir', edu)
+                  }
+                }}
                 className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                   active
                     ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
@@ -555,6 +597,28 @@ export default function RelawanBiodataForm({
             )
           })}
         </div>
+
+        {isLainnyaEdu ? (
+          <div className="pt-1">
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Jenjang / Jurusan Pendidikan Terakhir <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={value.pendidikan_terakhir === 'Lainnya' ? '' : value.pendidikan_terakhir}
+              onChange={(e) => updateField('pendidikan_terakhir', e.target.value)}
+              onBlur={() =>
+                updateField(
+                  'pendidikan_terakhir',
+                  value.pendidikan_terakhir.trim().replace(/\s+/g, ' ')
+                )
+              }
+              placeholder="Tuliskan jenjang/jurusan pendidikan terakhir (Contoh: D3 Gizi, D4 Tata Boga, S2)"
+              className={`${inputBase} ${fieldErrors.pendidikan_terakhir ? errorBorder : normalBorder}`}
+            />
+          </div>
+        ) : null}
+
         {fieldErrors.pendidikan_terakhir ? (
           <p className="text-[11px] text-rose-600 font-semibold">{fieldErrors.pendidikan_terakhir}</p>
         ) : null}
@@ -571,23 +635,23 @@ export default function RelawanBiodataForm({
               Bagian D. Data Kepegawaian SPPG
             </h3>
             <p className="text-[11px] text-slate-500">
-              Penempatan divisi resmi SPPG, status aktif, dan rekening BNI.
+              Penempatan divisi resmi SPPG, status aktif, dan nomor rekening BNI.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {/* 1. Divisi Penugasan (19 divisi) */}
+          {/* 1. Divisi Penugasan (20 divisi) */}
           <div className="sm:col-span-2">
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              1. Divisi Penugasan (19 Divisi Resmi SPPG) <span className="text-rose-500">*</span>
+              1. Divisi Penugasan (20 Divisi Resmi SPPG) <span className="text-rose-500">*</span>
             </label>
             <select
               value={value.divisi_penugasan}
               onChange={(e) => updateField('divisi_penugasan', e.target.value)}
               className={`${inputBase} font-semibold ${fieldErrors.divisi_penugasan ? errorBorder : normalBorder}`}
             >
-              {DIVISI_RELAWAN_SPPG_19.map((div) => (
+              {DIVISI_RELAWAN.map((div) => (
                 <option key={div} value={div}>
                   {div}
                 </option>
@@ -651,26 +715,48 @@ export default function RelawanBiodataForm({
 
           {/* 4. Nomor Rekening BNI */}
           <div className="sm:col-span-2">
-            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1">
-              <CreditCard size={13} className="text-amber-600" />
-              <span>4. Nomor Rekening BNI</span>
-              <span className="text-slate-400 font-normal">
-                (Opsional / dapat dilengkapi kemudian)
+            <div className="flex items-center justify-between mb-1">
+              <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                <CreditCard size={13} className="text-amber-600" />
+                <span>4. Nomor Rekening BNI</span>
+                <span className="text-rose-500">*</span>
+              </label>
+              <span
+                className={`text-[10.5px] font-mono font-bold ${
+                  /^\d{8,16}$/.test(cleanBni) ? 'text-emerald-600' : 'text-slate-400'
+                }`}
+              >
+                {cleanBni.length} digit (8–16)
               </span>
-            </label>
+            </div>
             <input
               type="text"
               inputMode="numeric"
-              value={digitsOnly(value.no_rekening_bni)}
+              maxLength={16}
+              value={cleanBni}
               onChange={(e) =>
-                updateField('no_rekening_bni', digitsOnly(e.target.value).slice(0, 20))
+                updateField('no_rekening_bni', digitsOnly(e.target.value).slice(0, 16))
               }
-              placeholder="Contoh: 1829301928"
-              className={`${inputBase} font-mono ${normalBorder}`}
+              placeholder="Contoh: 1829301928 (hanya angka 8–16 digit)"
+              className={`${inputBase} font-mono ${fieldErrors.no_rekening_bni ? errorBorder : normalBorder}`}
             />
+            {fieldErrors.no_rekening_bni ? (
+              <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                {fieldErrors.no_rekening_bni}
+              </p>
+            ) : null}
           </div>
         </div>
       </section>
+
+      {showErrors && Object.keys(fieldErrors).length > 0 ? (
+        <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-3 text-xs font-bold flex items-start gap-2">
+          <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+          <span>
+            Lengkapi data wajib yang masih bertanda merah ({Object.values(fieldErrors)[0]}).
+          </span>
+        </div>
+      ) : null}
 
       {/* Action Buttons */}
       <div

@@ -37,7 +37,7 @@ import {
   clearLegacyRelawanLocalStorage,
   createEmptyRelawanBiodata,
   digitsOnly,
-  DIVISI_RELAWAN_SPPG_19,
+  DIVISI_RELAWAN,
   formatNamaKapitalRapi,
   normalizeRelawanRecord,
   normalizeStatusRelawan,
@@ -53,7 +53,7 @@ import { useToast } from '@/components/toast'
 export const dynamic = 'force-dynamic'
 
 const DIVISI_ORDER_MAP = new Map<string, number>(
-  DIVISI_RELAWAN_SPPG_19.map((d, idx) => [d.toLowerCase(), idx + 1])
+  DIVISI_RELAWAN.map((d, idx) => [d.toLowerCase(), idx + 1])
 )
 
 function cleanCellStr(val: unknown): string {
@@ -121,8 +121,9 @@ function getWaUrl(phone?: string | null): string {
 function resolveOfficialDivisi(rawDiv: string): string {
   const s = rawDiv.trim().toLowerCase()
   if (!s) return 'Persiapan'
-  const exact = DIVISI_RELAWAN_SPPG_19.find((d) => d.toLowerCase() === s)
+  const exact = DIVISI_RELAWAN.find((d) => d.toLowerCase() === s)
   if (exact) return exact
+  if (s.includes('kepala')) return 'Kepala SPPG'
   if (s.includes('gizi')) return 'Pengawas Gizi'
   if (s.includes('keuangan')) return 'Pengawas Keuangan'
   if (s.includes('aslap') || s.includes('asisten')) return 'Asisten Lapangan (Aslap)'
@@ -142,7 +143,7 @@ function resolveOfficialDivisi(rawDiv: string): string {
   if (s.includes('koordinator kebersihan')) return 'Koordinator Kebersihan'
   if (s.includes('kebersihan')) return 'Kebersihan'
   if (s.includes('keamanan')) return 'Keamanan'
-  return DIVISI_RELAWAN_SPPG_19[0]
+  return DIVISI_RELAWAN[0]
 }
 
 interface ImportPreviewRow {
@@ -365,8 +366,8 @@ export default function DataRelawanSppgPage() {
     XLSX.utils.book_append_sheet(wb, ws, 'Template_Relawan_SPPG')
 
     const refRows = [
-      ['DAFTAR 19 DIVISI RESMI SPPG', 'PILIHAN STATUS', 'PILIHAN PENDIDIKAN', 'GOLONGAN DARAH'],
-      ...DIVISI_RELAWAN_SPPG_19.map((d, i) => [
+      ['DAFTAR 20 DIVISI RESMI SPPG', 'PILIHAN STATUS', 'PILIHAN PENDIDIKAN', 'GOLONGAN DARAH'],
+      ...DIVISI_RELAWAN.map((d, i) => [
         d,
         ['Aktif', 'Cuti', 'Nonaktif'][i] || '',
         ['SD/Sederajat', 'SMP/Sederajat', 'SMA/SMK', 'S1', 'Lainnya'][i] || '',
@@ -645,7 +646,7 @@ export default function DataRelawanSppgPage() {
               </span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Direktori SDM Resmi SPPG Pasuruan Wonorejo Kidul Dalem (19 Divisi Penugasan).
+              Direktori SDM Resmi SPPG Pasuruan Wonorejo Kidul Dalem (20 Divisi Penugasan).
             </p>
           </div>
         </div>
@@ -803,8 +804,8 @@ export default function DataRelawanSppgPage() {
             onChange={(e) => setDivisiFilter(e.target.value)}
             className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           >
-            <option value="ALL">Semua Divisi (19 Divisi)</option>
-            {DIVISI_RELAWAN_SPPG_19.map((div) => (
+            <option value="ALL">Semua Divisi (20 Divisi)</option>
+            {DIVISI_RELAWAN.map((div) => (
               <option key={div} value={div}>
                 {div}
               </option>

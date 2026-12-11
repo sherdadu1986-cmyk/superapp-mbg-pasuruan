@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 
-export const DIVISI_RELAWAN_SPPG_19 = [
+export const DIVISI_RELAWAN = [
+  'Kepala SPPG',
   'Pengawas Gizi',
   'Pengawas Keuangan',
   'Asisten Lapangan (Aslap)',
@@ -20,6 +21,15 @@ export const DIVISI_RELAWAN_SPPG_19 = [
   'Koordinator Kebersihan',
   'Kebersihan',
   'Keamanan',
+] as const
+
+export const DIVISI_RELAWAN_SPPG_19 = DIVISI_RELAWAN
+
+export const STANDARD_PENDIDIKAN_OPTIONS = [
+  'SD/Sederajat',
+  'SMP/Sederajat',
+  'SMA/SMK',
+  'S1',
 ] as const
 
 export const JENIS_KELAMIN_OPTIONS = ['Laki-laki', 'Perempuan'] as const
@@ -166,6 +176,10 @@ export function validateRelawanFieldErrors(
 ): Record<string, string> {
   const errors: Record<string, string> = {}
 
+  if (!data.foto_url || !data.foto_url.trim()) {
+    errors.foto_url = 'Pas Foto / Foto Profil wajib diunggah terlebih dahulu'
+  }
+
   if (!data.nama_lengkap.trim() || data.nama_lengkap.trim().length < 2) {
     errors.nama_lengkap = 'Nama lengkap wajib diisi'
   }
@@ -216,8 +230,10 @@ export function validateRelawanFieldErrors(
     errors.kode_pos = 'Kode Pos harus tepat 5 digit angka'
   }
 
-  if (!data.pendidikan_terakhir.trim()) {
-    errors.pendidikan_terakhir = 'Pilih pendidikan terakhir'
+  const cleanEdu = data.pendidikan_terakhir.trim()
+  if (!cleanEdu || cleanEdu.toLowerCase() === 'lainnya') {
+    errors.pendidikan_terakhir =
+      'Tuliskan jenjang/jurusan pendidikan terakhir Anda (bukan sekadar "Lainnya")'
   }
 
   if (!data.divisi_penugasan.trim()) {
@@ -228,11 +244,19 @@ export function validateRelawanFieldErrors(
     errors.tanggal_mulai_bekerja = 'Tanggal mulai bekerja wajib diisi'
   }
 
+  const cleanBni = digitsOnly(data.no_rekening_bni)
+  if (!cleanBni) {
+    errors.no_rekening_bni = 'Nomor Rekening BNI wajib diisi'
+  } else if (!/^\d{8,16}$/.test(cleanBni)) {
+    errors.no_rekening_bni = `Nomor Rekening BNI wajib 8–16 digit angka (saat ini ${cleanBni.length} digit)`
+  }
+
   return errors
 }
 
 export function getSectionCompletionStats(data: RelawanBiodata) {
   const partADone =
+    Boolean(data.foto_url && data.foto_url.trim()) &&
     Boolean(data.nama_lengkap.trim()) &&
     /^\d{16}$/.test(digitsOnly(data.nik)) &&
     /^\d{16}$/.test(digitsOnly(data.no_kk)) &&
@@ -247,12 +271,14 @@ export function getSectionCompletionStats(data: RelawanBiodata) {
     Boolean(data.status_perkawinan.trim()) &&
     (!digitsOnly(data.kode_pos) || /^\d{5}$/.test(digitsOnly(data.kode_pos)))
 
-  const partCDone = Boolean(data.pendidikan_terakhir.trim())
+  const cleanEdu = data.pendidikan_terakhir.trim()
+  const partCDone = Boolean(cleanEdu) && cleanEdu.toLowerCase() !== 'lainnya'
 
   const partDDone =
     Boolean(data.divisi_penugasan.trim()) &&
     Boolean(String(data.status_keaktifan || '').trim()) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_mulai_bekerja)
+    /^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_mulai_bekerja) &&
+    /^\d{8,16}$/.test(digitsOnly(data.no_rekening_bni))
 
   const completedCount = [partADone, partBDone, partCDone, partDDone].filter(Boolean).length
 
@@ -389,7 +415,8 @@ export function buildRelawanSupabasePayload(
     status_perkawinan: String(item.status_perkawinan || '').trim() || 'Belum Kawin',
     golongan_darah: golDarahTrim || null,
     npwp: npwpTrim || null,
-    pendidikan_terakhir: String(item.pendidikan_terakhir || '').trim() || 'SMA/SMK',
+    pendidikan_terakhir:
+      String(item.pendidikan_terakhir || '').trim().replace(/\s+/g, ' ') || 'SMA/SMK',
     divisi_penugasan: String(rawDivisi).trim() || DIVISI_RELAWAN_SPPG_19[0],
     status_keaktifan: normalizeStatusRelawan(rawStatus),
     tanggal_mulai_bekerja: normalizeDateStr(rawMulai) || null,
