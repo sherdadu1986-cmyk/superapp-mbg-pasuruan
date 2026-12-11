@@ -70,6 +70,7 @@ export interface RelawanBiodata {
   status: RelawanStatusValue
   mulai_bekerja: string
   no_rekening_bni: string
+  foto_url: string
   no_bpjstk?: string
   created_at?: string
   updated_at?: string
@@ -109,6 +110,7 @@ export function createEmptyRelawanBiodata(): RelawanBiodata {
     status: 'Aktif',
     mulai_bekerja: getJakartaTodayIso(),
     no_rekening_bni: '',
+    foto_url: '',
   }
 }
 
@@ -152,6 +154,7 @@ export function normalizeRelawanRecord(raw: any): RelawanBiodata {
     status: normalizeStatusRelawan(raw?.status),
     mulai_bekerja: raw?.mulai_bekerja ? String(raw.mulai_bekerja).slice(0, 10) : '',
     no_rekening_bni: digitsOnly(raw?.no_rekening_bni),
+    foto_url: raw?.foto_url ? String(raw.foto_url).trim() : '',
     no_bpjstk: digitsOnly(raw?.no_bpjstk),
     created_at: raw?.created_at ? String(raw.created_at) : undefined,
     updated_at: raw?.updated_at ? String(raw.updated_at) : undefined,
@@ -340,6 +343,7 @@ export function buildRelawanSupabasePayload(item: RelawanBiodata): Record<string
     status: normalizeStatusRelawan(item.status),
     mulai_bekerja: item.mulai_bekerja || null,
     no_rekening_bni: digitsOnly(item.no_rekening_bni) || null,
+    foto_url: item.foto_url?.trim() || null,
     updated_at: new Date().toISOString(),
   }
 }

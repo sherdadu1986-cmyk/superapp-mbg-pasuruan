@@ -26,6 +26,7 @@ import {
   validateRelawanFieldErrors,
   type RelawanBiodata,
 } from '@/lib/relawan-sppg'
+import RelawanPhotoUploader from '@/components/relawan/RelawanPhotoUploader'
 
 interface RelawanBiodataFormProps {
   value: RelawanBiodata
@@ -191,6 +192,12 @@ export default function RelawanBiodataForm({
             </p>
           </div>
         </div>
+
+        <RelawanPhotoUploader
+          fotoUrl={value.foto_url}
+          nik={value.nik}
+          onChangeUrl={(nextUrl) => updateField('foto_url', nextUrl)}
+        />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {/* 1. Nama Lengkap */}

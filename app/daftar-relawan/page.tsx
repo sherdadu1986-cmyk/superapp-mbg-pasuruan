@@ -7,6 +7,7 @@ import {
   createEmptyRelawanBiodata,
   type RelawanBiodata,
 } from '@/lib/relawan-sppg'
+import { getRelawanInitials } from '@/lib/relawan-photo'
 import { saveRelawanSppg } from '@/lib/data-helpers'
 
 export const dynamic = 'force-dynamic'
@@ -90,11 +91,42 @@ export default function DaftarRelawanMandiriPage() {
               </p>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
-              <div className="flex items-center gap-2 font-extrabold text-[#0F294A] border-b border-slate-200 pb-2">
-                <ClipboardCheck size={15} />
-                <span>Ringkasan Data Terkirim</span>
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2 font-extrabold text-[#0F294A] border-b border-slate-200 pb-2">
+                <div className="flex items-center gap-2">
+                  <ClipboardCheck size={15} />
+                  <span>Ringkasan Data Terkirim</span>
+                </div>
+                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  Terverifikasi Sistem
+                </span>
               </div>
+
+              <div className="flex items-center gap-3.5 bg-white border border-slate-200 rounded-xl p-3">
+                {submittedRecord.foto_url ? (
+                  <img
+                    src={submittedRecord.foto_url}
+                    alt={submittedRecord.nama_lengkap}
+                    className="w-24 h-24 rounded-2xl object-cover shadow-sm border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-24 h-24 rounded-2xl bg-blue-50 border border-blue-200 text-[#0F294A] font-black text-2xl flex items-center justify-center shrink-0">
+                    {getRelawanInitials(submittedRecord.nama_lengkap)}
+                  </div>
+                )}
+                <div className="min-w-0 space-y-1">
+                  <div className="text-sm sm:text-base font-extrabold text-slate-900">
+                    {submittedRecord.nama_lengkap}
+                  </div>
+                  <div className="inline-flex px-2.5 py-0.5 rounded-lg bg-blue-50 text-[#0F294A] border border-blue-200 text-[11px] font-bold">
+                    {submittedRecord.divisi}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500">
+                    NIK: {submittedRecord.nik}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <span className="text-slate-500 block">Nama Lengkap</span>

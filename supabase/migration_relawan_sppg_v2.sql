@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS public.relawan_sppg (
     mulai_bekerja DATE,
     no_bpjstk VARCHAR(50),
     no_rekening_bni VARCHAR(50),
+    foto_url TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -40,7 +41,8 @@ ALTER TABLE public.relawan_sppg
     ADD COLUMN IF NOT EXISTS kode_pos VARCHAR(10),
     ADD COLUMN IF NOT EXISTS status_perkawinan VARCHAR(40),
     ADD COLUMN IF NOT EXISTS golongan_darah VARCHAR(20),
-    ADD COLUMN IF NOT EXISTS npwp VARCHAR(40);
+    ADD COLUMN IF NOT EXISTS npwp VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS foto_url TEXT;
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_relawan_nik ON public.relawan_sppg(nik);
@@ -65,6 +67,55 @@ BEGIN
             TO public
             USING (true)
             WITH CHECK (true);
+    END IF;
+END $$;
+
+-- Public Storage Bucket: foto-relawan
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+    'foto-relawan',
+    'foto-relawan',
+    true,
+    5242880,
+    ARRAY['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+)
+ON CONFLICT (id) DO UPDATE
+SET public = true;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'storage'
+          AND tablename = 'objects'
+          AND policyname = 'Public read foto-relawan storage'
+    ) THEN
+        CREATE POLICY "Public read foto-relawan storage"
+            ON storage.objects FOR SELECT
+            USING (bucket_id = 'foto-relawan');
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'storage'
+          AND tablename = 'objects'
+          AND policyname = 'Public upload foto-relawan storage'
+    ) THEN
+        CREATE POLICY "Public upload foto-relawan storage"
+            ON storage.objects FOR INSERT
+            WITH CHECK (bucket_id = 'foto-relawan');
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = 'storage'
+          AND tablename = 'objects'
+          AND policyname = 'Public update delete foto-relawan storage'
+    ) THEN
+        CREATE POLICY "Public update delete foto-relawan storage"
+            ON storage.objects FOR ALL
+            USING (bucket_id = 'foto-relawan')
+            WITH CHECK (bucket_id = 'foto-relawan');
     END IF;
 END $$;
 

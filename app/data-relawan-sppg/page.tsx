@@ -47,6 +47,7 @@ import {
 } from '@/lib/relawan-sppg'
 import { supabase } from '@/lib/supabase'
 import RelawanBiodataForm from '@/components/relawan/RelawanBiodataForm'
+import { getRelawanInitials } from '@/lib/relawan-photo'
 import { useToast } from '@/components/toast'
 
 export const dynamic = 'force-dynamic'
@@ -409,6 +410,7 @@ export default function DataRelawanSppgPage() {
         'Status Keaktifan': normalizeStatusRelawan(rec.status),
         'Tanggal Mulai Bekerja': rec.mulai_bekerja || '-',
         'No. Rekening BNI': rec.no_rekening_bni || '-',
+        'Link Foto Profil': rec.foto_url || '-',
       }
     })
     const ws = XLSX.utils.json_to_sheet(rows)
@@ -458,6 +460,7 @@ export default function DataRelawanSppgPage() {
       const idxStatus = colIndex(['statuskeaktifan', 'status'])
       const idxMulai = colIndex(['mulaibekerja'])
       const idxBni = colIndex(['rekening', 'bni'])
+      const idxFoto = colIndex(['linkfoto', 'fotoprofil', 'fotourl'])
 
       const existingNikMap = new Map(
         relawanList.filter((r) => r.nik).map((r) => [digitsOnly(r.nik), r.nama_lengkap])
@@ -504,6 +507,10 @@ export default function DataRelawanSppgPage() {
             normalizeExcelDate(idxMulai >= 0 ? row[idxMulai] : '') ||
             new Date().toISOString().slice(0, 10),
           no_rekening_bni: digitsOnly(idxBni >= 0 ? row[idxBni] : ''),
+          foto_url:
+            cleanCellStr(idxFoto >= 0 ? row[idxFoto] : '') === '-'
+              ? ''
+              : cleanCellStr(idxFoto >= 0 ? row[idxFoto] : ''),
         }
 
         const dupName = existingNikMap.get(bio.nik) || null
@@ -922,9 +929,24 @@ export default function DataRelawanSppgPage() {
                         {idx + 1}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-extrabold text-slate-900">{rec.nama_lengkap}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {rec.jenis_kelamin || '-'} · Lahir {rec.tempat_lahir || '-'}
+                        <div className="flex items-center gap-2.5">
+                          {rec.foto_url ? (
+                            <img
+                              src={rec.foto_url}
+                              alt={rec.nama_lengkap}
+                              className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-full bg-blue-50 border border-blue-200 text-[#0F294A] font-extrabold text-xs flex items-center justify-center shrink-0">
+                              {getRelawanInitials(rec.nama_lengkap)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-extrabold text-slate-900">{rec.nama_lengkap}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {rec.jenis_kelamin || '-'} · Lahir {rec.tempat_lahir || '-'}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="py-2.5 px-3 font-mono">
@@ -1042,14 +1064,27 @@ export default function DataRelawanSppgPage() {
                 className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                        {rec.nama_lengkap}
-                      </h3>
-                      <span className="inline-flex mt-1 px-2 py-0.5 rounded-md bg-blue-50 text-[#0F294A] border border-blue-200 text-[11px] font-bold">
-                        {rec.divisi}
-                      </span>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {rec.foto_url ? (
+                        <img
+                          src={rec.foto_url}
+                          alt={rec.nama_lengkap}
+                          className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-200 text-[#0F294A] font-extrabold text-base flex items-center justify-center shrink-0">
+                          {getRelawanInitials(rec.nama_lengkap)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                          {rec.nama_lengkap}
+                        </h3>
+                        <span className="inline-flex mt-1 px-2 py-0.5 rounded-md bg-blue-50 text-[#0F294A] border border-blue-200 text-[11px] font-bold">
+                          {rec.divisi}
+                        </span>
+                      </div>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border shrink-0 ${
@@ -1171,19 +1206,35 @@ export default function DataRelawanSppgPage() {
       {detailItem && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">
-                  {detailItem.nama_lengkap}
-                </h2>
-                <p className="text-xs text-blue-700 font-bold">
-                  {detailItem.divisi} · {normalizeStatusRelawan(detailItem.status)}
-                </p>
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50 shrink-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                {detailItem.foto_url ? (
+                  <img
+                    src={detailItem.foto_url}
+                    alt={detailItem.nama_lengkap}
+                    className="w-24 h-24 rounded-2xl object-cover shadow-sm border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-24 h-24 rounded-2xl bg-blue-50 border border-blue-200 text-[#0F294A] font-black text-2xl flex items-center justify-center shrink-0">
+                    {getRelawanInitials(detailItem.nama_lengkap)}
+                  </div>
+                )}
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                    {detailItem.nama_lengkap}
+                  </h2>
+                  <p className="text-xs text-blue-700 font-bold">
+                    {detailItem.divisi} · {normalizeStatusRelawan(detailItem.status)}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-500">
+                    NIK: {detailItem.nik || '-'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0 self-start"
               >
                 <X size={16} />
               </button>

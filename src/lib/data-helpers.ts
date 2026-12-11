@@ -1277,6 +1277,7 @@ export interface RelawanSppg {
   npwp?: string | null
   no_bpjstk?: string | null
   no_rekening_bni?: string | null
+  foto_url?: string | null
   created_at?: string
   updated_at?: string
 }
@@ -1353,6 +1354,7 @@ export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<Relaw
     pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
     mulai_bekerja: cleanMulaiBekerja || null,
     no_rekening_bni: cleanRekening || null,
+    foto_url: item.foto_url?.trim() || null,
     updated_at: new Date().toISOString(),
   }
 
@@ -1433,6 +1435,7 @@ export async function bulkSaveRelawanSppg(items: Partial<RelawanSppg>[]): Promis
       status: normalizeStatusRelawan(item.status),
       mulai_bekerja: item.mulai_bekerja ? normalizeDateStr(item.mulai_bekerja) : null,
       no_rekening_bni: cleanRekening || null,
+      foto_url: item.foto_url?.trim() || null,
       updated_at: new Date().toISOString(),
     }
 
