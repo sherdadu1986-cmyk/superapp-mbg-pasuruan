@@ -15,6 +15,8 @@ import { DIVISI_RELAWAN_OPTIONS, type LaporanRelawanRecord } from './laporan-rel
 import type { PenerimaanBarangRecord } from './penerimaan-barang'
 import type { ArsipMenuGiziRecord } from './arsip-menu-gizi'
 
+export const TV_AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000 // 300.000 ms (5 menit)
+
 let noStoreClient: SupabaseClient | null = null
 
 export function getTvNoStoreSupabase(): SupabaseClient {
@@ -122,6 +124,16 @@ export interface TvPortionAndFleetSummary {
   ruteKananTitik: number
   pctKiri: number
   pctKanan: number
+  posyanduTargetTotal: number
+  posyanduValidBnbaTotal: number
+  posyanduValid100Points: number
+  posyanduTotalPoints: number
+  posyanduCompletionPercent: number
+  sekolahTargetTotal: number
+  sekolahValidBnbaTotal: number
+  sekolahValid100Points: number
+  sekolahTotalPoints: number
+  sekolahCompletionPercent: number
 }
 
 export interface ModeTvSnapshot {
@@ -542,6 +554,25 @@ export function computeTvPortionAndFleetMetrics(
   const pctKiri = totalFleetPorsi > 0 ? Math.round((ruteKiriPorsi / totalFleetPorsi) * 100) : 50
   const pctKanan = totalFleetPorsi > 0 ? 100 - pctKiri : 50
 
+  let sekolahTargetTotal = 0
+  let sekolahValidBnbaTotal = 0
+  let sekolahValid100Points = 0
+  let sekolahTotalPoints = 0
+  for (const r of auditSummary.rows) {
+    if (!r.is3B) {
+      sekolahTotalPoints += 1
+      sekolahTargetTotal += r.targetKuota
+      sekolahValidBnbaTotal += r.validCount
+      if (r.auditStatus === 'valid') sekolahValid100Points += 1
+    }
+  }
+  const sekolahCompletionPercent =
+    sekolahTargetTotal > 0
+      ? Math.min(100, Math.round((sekolahValidBnbaTotal / sekolahTargetTotal) * 100))
+      : sekolahTotalPoints > 0
+        ? Math.round((sekolahValid100Points / sekolahTotalPoints) * 100)
+        : 0
+
   return {
     totalTargetAlokasi,
     targetSekolah,
@@ -564,6 +595,16 @@ export function computeTvPortionAndFleetMetrics(
     ruteKananTitik,
     pctKiri,
     pctKanan,
+    posyanduTargetTotal: auditSummary.posyanduTargetTotal,
+    posyanduValidBnbaTotal: auditSummary.posyanduValidBnbaTotal,
+    posyanduValid100Points: auditSummary.posyanduValid100Points,
+    posyanduTotalPoints: auditSummary.posyanduTotalPoints,
+    posyanduCompletionPercent: auditSummary.posyanduCompletionPercent,
+    sekolahTargetTotal,
+    sekolahValidBnbaTotal,
+    sekolahValid100Points,
+    sekolahTotalPoints,
+    sekolahCompletionPercent,
   }
 }
 

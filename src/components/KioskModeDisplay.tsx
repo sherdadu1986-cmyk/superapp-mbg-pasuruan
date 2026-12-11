@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Building2,
@@ -12,12 +12,12 @@ import {
   Radio,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Truck,
   Users,
   Utensils,
   X,
 } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
 import type {
   KelompokPenerimaManfaat,
   MenuHarianDB,
@@ -26,6 +26,7 @@ import type {
 import {
   fetchModeTvSnapshot,
   getJakartaTodayIso,
+  TV_AUTO_SYNC_INTERVAL_MS,
   type ModeTvSnapshot,
 } from '@/lib/mode-tv-sync'
 
@@ -59,6 +60,40 @@ function formatTimeWibHHMMSS(date: Date): string {
   }).format(date)
 }
 
+function formatTimeWibHHMM(date: Date): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
+}
+
+const DigitalWibClock = memo(function DigitalWibClock({ fallbackDate }: { fallbackDate: string }) {
+  const [now, setNow] = useState<Date | null>(null)
+
+  useEffect(() => {
+    setNow(new Date())
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  return (
+    <div className="bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-1.5 flex items-center gap-2.5">
+      <Clock size={18} className="text-[#0F294A] shrink-0" />
+      <div className="text-right leading-tight">
+        <div className="text-base xl:text-xl font-black font-mono tracking-wider text-[#0F294A]">
+          {now ? formatTimeWibHHMMSS(now) : '--:--:--'}{' '}
+          <span className="text-[11px] font-extrabold text-[#D97706]">WIB</span>
+        </div>
+        <div className="text-[10.5px] font-semibold text-slate-600">
+          {now ? formatDateFullIndonesia(now) : fallbackDate}
+        </div>
+      </div>
+    </div>
+  )
+})
+
 function getKondisiBadgeClass(kondisi: string): string {
   const lower = (kondisi || '').toLowerCase()
   if (lower.includes('tolak') || lower.includes('retur')) {
@@ -86,8 +121,18 @@ export function KioskModeDisplay({
   const [snapshot, setSnapshot] = useState<ModeTvSnapshot | null>(null)
   const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true)
   const [isSyncing, setIsSyncing] = useState<boolean>(false)
-  const [realtimeConnected, setRealtimeConnected] = useState<boolean>(false)
-  const [currentTime, setCurrentTime] = useState<Date | null>(null)
+
+  const enteredFullscreenRef = useRef<boolean>(false)
+  const isExitingRef = useRef<boolean>(false)
+
+  const handleExitTv = useCallback(() => {
+    if (isExitingRef.current) return
+    isExitingRef.current = true
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    }
+    onClose()
+  }, [onClose])
 
   const loadSnapshot = useCallback(
     async (silent = false) => {
@@ -101,7 +146,7 @@ export function KioskModeDisplay({
         })
         setSnapshot(fresh)
       } catch (err) {
-        console.error('Mode TV live sync error:', err)
+        console.error('Mode TV sync error:', err)
       } finally {
         setIsInitialLoading(false)
         if (silent) {
@@ -112,89 +157,58 @@ export function KioskModeDisplay({
     [liburKpmIds, distribusiSettings]
   )
 
-  // Initial fetch + Supabase Realtime subscription across all operational tables + 15s polling
+  // Initial fetch + calm 5-minute interval polling (no aggressive realtime re-renders)
   useEffect(() => {
     if (!isOpen) return
+    isExitingRef.current = false
 
     loadSnapshot(false)
 
-    const channel = supabase
-      .channel('mode-tv-command-center-sync')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'kelompok_penerima_manfaat' },
-        () => loadSnapshot(true)
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'penerima_manfaat_bnba' },
-        () => loadSnapshot(true)
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'menu_harian' },
-        () => loadSnapshot(true)
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'arsip_menu_gizi' },
-        () => loadSnapshot(true)
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'laporan_relawan' },
-        () => loadSnapshot(true)
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'penerimaan_barang' },
-        () => loadSnapshot(true)
-      )
-      .subscribe((status) => {
-        setRealtimeConnected(status === 'SUBSCRIBED')
-      })
-
     const pollingInterval = setInterval(() => {
       loadSnapshot(true)
-    }, 15000)
-
-    const handleMenuUpdateEvent = () => loadSnapshot(true)
-    window.addEventListener('sppg-arsip-menu-updated', handleMenuUpdateEvent)
+    }, TV_AUTO_SYNC_INTERVAL_MS)
 
     return () => {
-      supabase.removeChannel(channel)
       clearInterval(pollingInterval)
-      window.removeEventListener('sppg-arsip-menu-updated', handleMenuUpdateEvent)
     }
   }, [isOpen, loadSnapshot])
 
-  // Digital WIB Clock (1s tick)
+  // Keyboard ESC + browser fullscreen exit handler -> immediately restore normal Beranda (/)
   useEffect(() => {
     if (!isOpen) return
-    setCurrentTime(new Date())
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000)
-    return () => clearInterval(timer)
-  }, [isOpen])
 
-  // Escape key to exit TV mode
-  useEffect(() => {
-    if (!isOpen) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {})
-        }
-        onClose()
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      enteredFullscreenRef.current = true
+    }
+
+    const onFullscreenChange = () => {
+      if (document.fullscreenElement) {
+        enteredFullscreenRef.current = true
+      } else if (enteredFullscreenRef.current) {
+        enteredFullscreenRef.current = false
+        handleExitTv()
       }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, onClose])
 
-  const lastSyncLabel = useMemo(() => {
-    if (!snapshot?.syncedAtIso) return '--:--:--'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        handleExitTv()
+      }
+    }
+
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isOpen, handleExitTv])
+
+  const lastUpdateTimeLabel = useMemo(() => {
+    if (!snapshot?.syncedAtIso) return '--:--'
     const d = new Date(snapshot.syncedAtIso)
-    return Number.isNaN(d.getTime()) ? '--:--:--' : formatTimeWibHHMMSS(d)
+    return Number.isNaN(d.getTime()) ? '--:--' : formatTimeWibHHMM(d)
   }, [snapshot?.syncedAtIso])
 
   if (!isOpen) return null
@@ -214,7 +228,7 @@ export function KioskModeDisplay({
     <div className="fixed inset-0 z-50 w-screen h-screen overflow-hidden flex flex-col bg-slate-100 text-slate-900 p-3 xl:p-4 gap-2.5 xl:gap-3 select-none font-sans">
       {/* TOP BAR KOMPAK (h-14) */}
       <header className="h-14 shrink-0 bg-white border border-slate-200/90 shadow-sm rounded-2xl px-3.5 xl:px-5 flex items-center justify-between gap-3">
-        {/* Left: BGN Logo + SPPG Title + Live Sync Pill */}
+        {/* Left: BGN Logo + SPPG Title + 5-Min Auto-Sync Status Pill */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 p-1.5 flex items-center justify-center shrink-0">
             <img
@@ -235,17 +249,14 @@ export function KioskModeDisplay({
               <button
                 type="button"
                 onClick={() => loadSnapshot(true)}
-                title="Klik untuk sinkronisasi paksa sekarang"
+                title="Klik untuk memperbarui data sekarang"
                 className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-[#059669] text-[11px] font-extrabold tracking-wide cursor-pointer hover:bg-emerald-100 transition-colors shrink-0"
               >
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#059669]" />
-                </span>
-                <span>● LIVE SYNC AKTIF</span>
-                <span className="text-slate-400">|</span>
-                <span className="font-mono text-[10.5px] text-emerald-800">
-                  {realtimeConnected ? 'RT' : '15s'} · {lastSyncLabel}
+                <span className="w-2 h-2 rounded-full bg-[#059669]" />
+                <span>Auto-Sync 5 Menit</span>
+                <span className="text-emerald-400">•</span>
+                <span className="text-emerald-800 font-mono">
+                  Update Terakhir: {lastUpdateTimeLabel} WIB
                 </span>
                 <RefreshCw
                   size={11}
@@ -259,29 +270,13 @@ export function KioskModeDisplay({
           </div>
         </div>
 
-        {/* Right: Digital Clock WIB + Indonesian Date + Exit Button */}
+        {/* Right: Digital WIB Clock + Exit Button */}
         <div className="flex items-center gap-2.5 xl:gap-3 shrink-0">
-          <div className="bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-1.5 flex items-center gap-2.5">
-            <Clock size={18} className="text-[#0F294A] shrink-0" />
-            <div className="text-right leading-tight">
-              <div className="text-base xl:text-xl font-black font-mono tracking-wider text-[#0F294A]">
-                {currentTime ? formatTimeWibHHMMSS(currentTime) : '--:--:--'}{' '}
-                <span className="text-[11px] font-extrabold text-[#D97706]">WIB</span>
-              </div>
-              <div className="text-[10.5px] font-semibold text-slate-600">
-                {currentTime ? formatDateFullIndonesia(currentTime) : todayIso}
-              </div>
-            </div>
-          </div>
+          <DigitalWibClock fallbackDate={todayIso} />
 
           <button
             type="button"
-            onClick={() => {
-              if (document.fullscreenElement) {
-                document.exitFullscreen().catch(() => {})
-              }
-              onClose()
-            }}
+            onClick={handleExitTv}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 text-xs font-extrabold transition-colors cursor-pointer"
           >
             <X size={15} />
@@ -419,7 +414,7 @@ export function KioskModeDisplay({
       {/* BARIS 2 — 3 KOLOM UTAMA */}
       <section className="grid grid-cols-12 gap-2.5 xl:gap-3 flex-1 min-h-0">
         {/* KOLOM KIRI (col-span-4) — MENU & NUTRISI HARI INI */}
-        <div className="col-span-4 min-h-0 bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 flex flex-col justify-between overflow-hidden">
+        <div className="col-span-4 min-h-0 bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 flex flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2 shrink-0">
             <div className="flex items-center gap-2">
               <span className="p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[#D97706]">
@@ -430,7 +425,7 @@ export function KioskModeDisplay({
                   Menu &amp; Nutrisi Hari Ini
                 </h2>
                 <p className="text-[10.5px] font-semibold text-slate-500">
-                  Sumber Database Real-Time · {menuToday?.hariTanggalLabel || todayIso}
+                  {menuToday?.hariTanggalLabel || todayIso}
                 </p>
               </div>
             </div>
@@ -446,7 +441,7 @@ export function KioskModeDisplay({
           </div>
 
           {!menuToday ? (
-            <div className="flex-1 min-h-0 my-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-5 flex flex-col items-center justify-center text-center gap-2.5">
+            <div className="flex-1 min-h-0 mt-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl p-5 flex flex-col items-center justify-center text-center gap-2.5">
               <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-[#D97706]">
                 <Calendar size={28} />
               </div>
@@ -455,24 +450,32 @@ export function KioskModeDisplay({
                   Menu Hari Ini Belum Dijadwalkan
                 </h3>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-                  Belum ada data menu aktif untuk tanggal <span className="font-mono font-bold text-slate-700">{todayIso}</span> dari Pamflet Ahli Gizi maupun Kelola Menu Harian.
+                  Belum ada data menu aktif untuk tanggal{' '}
+                  <span className="font-mono font-bold text-slate-700">{todayIso}</span> dari
+                  Pamflet Ahli Gizi maupun Kelola Menu Harian.
                 </p>
               </div>
             </div>
+          ) : menuToday.isPosterPortrait && menuToday.fotoUrl ? (
+            /* Poster resmi "Today's Menu" sudah memuat rincian menu & gizi Porsi Kecil + Besar — tampilkan penuh proporsional tanpa duplikasi kotak nutrisi */
+            <div className="flex-1 min-h-0 mt-2.5 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50/70 p-1.5 flex items-center justify-center">
+              <img
+                key={menuToday.fotoUrl}
+                src={menuToday.fotoUrl}
+                alt={menuToday.namaMenu}
+                className="max-w-full max-h-full w-auto h-auto object-contain rounded-lg"
+              />
+            </div>
           ) : (
+            /* Foto makanan biasa (tanpa teks poster bawaan): tampilkan foto + rincian menu & 5 pill nilai gizi */
             <div className="flex-1 min-h-0 flex flex-col justify-between gap-2 pt-2">
-              {/* Proporsional Foto Menu / Pamflet */}
               <div className="flex-1 min-h-0 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-50 relative flex items-center justify-center">
                 {menuToday.fotoUrl ? (
                   <img
                     key={menuToday.fotoUrl}
                     src={menuToday.fotoUrl}
                     alt={menuToday.namaMenu}
-                    className={
-                      menuToday.isPosterPortrait
-                        ? 'w-full h-full object-contain'
-                        : 'w-full h-full object-cover rounded-xl'
-                    }
+                    className="w-full h-full object-cover rounded-xl"
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center text-slate-400 gap-1">
@@ -482,7 +485,6 @@ export function KioskModeDisplay({
                 )}
               </div>
 
-              {/* Judul & Komponen Makanan */}
               <div className="shrink-0 space-y-1.5">
                 <h3 className="text-sm xl:text-base font-extrabold text-slate-900 leading-snug line-clamp-2">
                   {menuToday.namaMenu}
@@ -501,76 +503,62 @@ export function KioskModeDisplay({
                 )}
               </div>
 
-              {/* 5 Pill Nilai Gizi: Kalori, Protein, Lemak, Karbohidrat, Serat */}
-              <div className="shrink-0 pt-1 space-y-1">
-                <div className="grid grid-cols-5 gap-1.5">
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl px-1.5 py-1.5 text-center">
-                    <div className="text-[9.5px] font-bold text-amber-800 uppercase">Kalori</div>
-                    <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
-                      {menuToday.nutrition.kalori}
-                    </div>
-                    <div className="text-[9px] font-semibold text-amber-700">kkal</div>
+              <div className="shrink-0 pt-1 grid grid-cols-5 gap-1.5">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-1.5 py-1.5 text-center">
+                  <div className="text-[9.5px] font-bold text-amber-800 uppercase">Kalori</div>
+                  <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
+                    {menuToday.nutrition.kalori}
                   </div>
-                  <div className="bg-sky-50 border border-sky-200 rounded-xl px-1.5 py-1.5 text-center">
-                    <div className="text-[9.5px] font-bold text-sky-800 uppercase">Protein</div>
-                    <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
-                      {menuToday.nutrition.protein}
-                    </div>
-                    <div className="text-[9px] font-semibold text-sky-700">gram</div>
-                  </div>
-                  <div className="bg-rose-50 border border-rose-200 rounded-xl px-1.5 py-1.5 text-center">
-                    <div className="text-[9.5px] font-bold text-rose-800 uppercase">Lemak</div>
-                    <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
-                      {menuToday.nutrition.lemak}
-                    </div>
-                    <div className="text-[9px] font-semibold text-rose-700">gram</div>
-                  </div>
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-1.5 py-1.5 text-center">
-                    <div className="text-[9.5px] font-bold text-indigo-800 uppercase">Karbo</div>
-                    <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
-                      {menuToday.nutrition.karbohidrat}
-                    </div>
-                    <div className="text-[9px] font-semibold text-indigo-700">gram</div>
-                  </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-1.5 py-1.5 text-center">
-                    <div className="text-[9.5px] font-bold text-emerald-800 uppercase">Serat</div>
-                    <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
-                      {menuToday.nutrition.serat}
-                    </div>
-                    <div className="text-[9px] font-semibold text-emerald-700">gram</div>
-                  </div>
+                  <div className="text-[9px] font-semibold text-amber-700">kkal</div>
                 </div>
-
-                {menuToday.porsiKecilNutrition && menuToday.porsiBesarNutrition && (
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 px-1">
-                    <span>
-                      Porsi Kecil: <strong className="text-slate-700">{menuToday.porsiKecilNutrition.kalori} kkal</strong> (P {menuToday.porsiKecilNutrition.protein}g / S {menuToday.porsiKecilNutrition.serat}g)
-                    </span>
-                    <span>
-                      Porsi Besar: <strong className="text-slate-700">{menuToday.porsiBesarNutrition.kalori} kkal</strong>
-                    </span>
+                <div className="bg-sky-50 border border-sky-200 rounded-xl px-1.5 py-1.5 text-center">
+                  <div className="text-[9.5px] font-bold text-sky-800 uppercase">Protein</div>
+                  <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
+                    {menuToday.nutrition.protein}
                   </div>
-                )}
+                  <div className="text-[9px] font-semibold text-sky-700">gram</div>
+                </div>
+                <div className="bg-rose-50 border border-rose-200 rounded-xl px-1.5 py-1.5 text-center">
+                  <div className="text-[9.5px] font-bold text-rose-800 uppercase">Lemak</div>
+                  <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
+                    {menuToday.nutrition.lemak}
+                  </div>
+                  <div className="text-[9px] font-semibold text-rose-700">gram</div>
+                </div>
+                <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-1.5 py-1.5 text-center">
+                  <div className="text-[9.5px] font-bold text-indigo-800 uppercase">Karbo</div>
+                  <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
+                    {menuToday.nutrition.karbohidrat}
+                  </div>
+                  <div className="text-[9px] font-semibold text-indigo-700">gram</div>
+                </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-1.5 py-1.5 text-center">
+                  <div className="text-[9.5px] font-bold text-emerald-800 uppercase">Serat</div>
+                  <div className="text-xs xl:text-sm font-black font-mono text-slate-900 leading-tight mt-0.5">
+                    {menuToday.nutrition.serat}
+                  </div>
+                  <div className="text-[9px] font-semibold text-emerald-700">gram</div>
+                </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* KOLOM TENGAH (col-span-5) — DISTRIBUSI ARMADA & KOMPOSISI PORSI */}
+        {/* KOLOM TENGAH (col-span-5) — DISTRIBUSI ARMADA, KOMPOSISI PORSI & PROGRES VERIFIKASI BNBA */}
         <div className="col-span-5 min-h-0 flex flex-col gap-2.5 xl:gap-3 overflow-hidden">
-          {/* Panel Atas: Perbandingan Beban Muatan Rute Kiri vs Rute Kanan */}
-          <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 shrink-0 flex flex-col gap-2.5">
+          {/* Panel Atas: Distribusi Armada (Rute Kiri vs Kanan) */}
+          <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 shrink-0 flex flex-col gap-2">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
               <div className="flex items-center gap-2">
                 <span className="p-1.5 rounded-lg bg-[#0F294A] text-white">
-                  <Truck size={16} />
+                  <Truck size={15} />
                 </span>
                 <div>
                   <h2 className="text-sm xl:text-base font-extrabold text-[#0F294A] leading-tight">
                     Distribusi Armada Pengantaran
                   </h2>
                   <p className="text-[10.5px] font-semibold text-slate-500">
-                    Beban muatan porsi real-time Rute Barat vs Rute Timur
+                    Beban muatan Rute Barat vs Rute Timur
                   </p>
                 </div>
               </div>
@@ -581,7 +569,7 @@ export function KioskModeDisplay({
 
             <div className="grid grid-cols-2 gap-2.5">
               {/* Rute Kiri */}
-              <div className="bg-slate-50 border border-slate-200/90 border-t-4 border-t-[#0F294A] rounded-xl p-3 flex flex-col justify-between">
+              <div className="bg-slate-50 border border-slate-200/90 border-t-4 border-t-[#0F294A] rounded-xl px-3 py-2 flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#0F294A]">
                     Rute Kiri (Armada Barat)
@@ -590,20 +578,21 @@ export function KioskModeDisplay({
                     {metrics?.pctKiri ?? 50}%
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl xl:text-3xl font-black font-mono text-[#0F294A]">
-                    {(metrics?.ruteKiriPorsi || 0).toLocaleString('id-ID')}
+                <div className="mt-1 flex items-baseline justify-between">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-2xl xl:text-3xl font-black font-mono text-[#0F294A]">
+                      {(metrics?.ruteKiriPorsi || 0).toLocaleString('id-ID')}
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-500">porsi</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#0F294A]">
+                    {metrics?.ruteKiriTitik || 0} Titik
                   </span>
-                  <span className="text-xs font-bold text-slate-500">porsi</span>
-                </div>
-                <div className="mt-1 text-[11px] font-bold text-slate-600 flex items-center justify-between">
-                  <span>Titik Pengiriman</span>
-                  <span className="text-[#0F294A]">{metrics?.ruteKiriTitik || 0} Lokasi</span>
                 </div>
               </div>
 
               {/* Rute Kanan */}
-              <div className="bg-emerald-50/50 border border-emerald-200/90 border-t-4 border-t-[#059669] rounded-xl p-3 flex flex-col justify-between">
+              <div className="bg-emerald-50/50 border border-emerald-200/90 border-t-4 border-t-[#059669] rounded-xl px-3 py-2 flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#059669]">
                     Rute Kanan (Armada Timur)
@@ -612,137 +601,198 @@ export function KioskModeDisplay({
                     {metrics?.pctKanan ?? 50}%
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl xl:text-3xl font-black font-mono text-[#059669]">
-                    {(metrics?.ruteKananPorsi || 0).toLocaleString('id-ID')}
+                <div className="mt-1 flex items-baseline justify-between">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-2xl xl:text-3xl font-black font-mono text-[#059669]">
+                      {(metrics?.ruteKananPorsi || 0).toLocaleString('id-ID')}
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-500">porsi</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#059669]">
+                    {metrics?.ruteKananTitik || 0} Titik
                   </span>
-                  <span className="text-xs font-bold text-slate-500">porsi</span>
-                </div>
-                <div className="mt-1 text-[11px] font-bold text-slate-600 flex items-center justify-between">
-                  <span>Titik Pengiriman</span>
-                  <span className="text-[#059669]">{metrics?.ruteKananTitik || 0} Lokasi</span>
                 </div>
               </div>
             </div>
 
-            {/* Fleet Ratio Progress Bar */}
-            <div className="space-y-1">
-              <div className="h-3 w-full rounded-full overflow-hidden flex bg-slate-100 border border-slate-200">
-                <div
-                  className="h-full bg-[#0F294A] transition-all duration-500"
-                  style={{ width: `${metrics?.pctKiri ?? 50}%` }}
-                />
-                <div
-                  className="h-full bg-[#059669] transition-all duration-500"
-                  style={{ width: `${metrics?.pctKanan ?? 50}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-[10.5px] font-bold text-slate-500">
-                <span>Rute Barat: {metrics?.pctKiri ?? 50}% Beban</span>
-                <span>Rute Timur: {metrics?.pctKanan ?? 50}% Beban</span>
-              </div>
+            <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-slate-100 border border-slate-200">
+              <div
+                className="h-full bg-[#0F294A] transition-all duration-500"
+                style={{ width: `${metrics?.pctKiri ?? 50}%` }}
+              />
+              <div
+                className="h-full bg-[#059669] transition-all duration-500"
+                style={{ width: `${metrics?.pctKanan ?? 50}%` }}
+              />
             </div>
           </div>
 
-          {/* Panel Bawah: 3 Kartu Besar Komposisi Porsi */}
-          <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2 shrink-0">
-              <div>
-                <h2 className="text-sm xl:text-base font-extrabold text-[#0F294A] leading-tight">
-                  Komposisi Porsi Produksi Dapur
-                </h2>
-                <p className="text-[10.5px] font-semibold text-slate-500">
-                  Dihitung otomatis dari data BNBA terverifikasi &amp; kuota sasaran aktif
-                </p>
-              </div>
+          {/* Panel Tengah (Padat & Ringkas): 3 Kartu Komposisi Porsi */}
+          <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 shrink-0">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
+              <h2 className="text-sm xl:text-base font-extrabold text-[#0F294A] leading-tight">
+                Komposisi Porsi Harian
+              </h2>
               <span className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                BNBA Valid
+                BNBA Terverifikasi
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 flex-1 min-h-0 mt-2.5">
+            <div className="grid grid-cols-3 gap-2.5">
               {/* Porsi Kecil */}
-              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-amber-900">
-                    Porsi Kecil
-                  </span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D97706]" />
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl py-4 xl:py-5 px-3 text-center flex flex-col items-center justify-center gap-1">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                  Porsi Kecil
+                </span>
+                <div className="text-3xl xl:text-4xl font-extrabold font-mono text-slate-900 leading-none my-1">
+                  {(metrics?.porsiKecilValid || 0).toLocaleString('id-ID')}
                 </div>
-                <div>
-                  <div className="text-2xl xl:text-4xl font-black font-mono text-slate-900 tracking-tight">
-                    {(metrics?.porsiKecilValid || 0).toLocaleString('id-ID')}
-                  </div>
-                  <div className="text-[10.5px] font-bold text-amber-800 mt-0.5">
-                    Target Kuota: {(metrics?.porsiKecilTarget || 0).toLocaleString('id-ID')}
-                  </div>
-                </div>
-                <p className="text-[10.5px] font-semibold text-amber-900/90 leading-snug pt-1 border-t border-amber-200/80">
-                  Balita (6–59 bln) + PAUD / TK / SD Kls 1–3
-                </p>
+                <span className="text-[10.5px] font-bold text-amber-800">
+                  Target: {(metrics?.porsiKecilTarget || 0).toLocaleString('id-ID')}
+                </span>
+                <span className="text-[10px] font-semibold text-amber-900/80 leading-tight">
+                  Balita &amp; PAUD/TK/SD 1–3
+                </span>
               </div>
 
               {/* Porsi Besar */}
-              <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#0F294A]">
-                    Porsi Besar
-                  </span>
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#0F294A]" />
+              <div className="bg-sky-50 border border-sky-200 rounded-2xl py-4 xl:py-5 px-3 text-center flex flex-col items-center justify-center gap-1">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0F294A]">
+                  Porsi Besar
+                </span>
+                <div className="text-3xl xl:text-4xl font-extrabold font-mono text-[#0F294A] leading-none my-1">
+                  {(metrics?.porsiBesarValid || 0).toLocaleString('id-ID')}
                 </div>
-                <div>
-                  <div className="text-2xl xl:text-4xl font-black font-mono text-[#0F294A] tracking-tight">
-                    {(metrics?.porsiBesarValid || 0).toLocaleString('id-ID')}
-                  </div>
-                  <div className="text-[10.5px] font-bold text-sky-800 mt-0.5">
-                    Target Kuota: {(metrics?.porsiBesarTarget || 0).toLocaleString('id-ID')}
-                  </div>
-                </div>
-                <p className="text-[10.5px] font-semibold text-sky-900/90 leading-snug pt-1 border-t border-sky-200/80">
-                  Bumil, Busui + SD 4–6 / SMP / SMA / Santri
-                </p>
+                <span className="text-[10.5px] font-bold text-sky-800">
+                  Target: {(metrics?.porsiBesarTarget || 0).toLocaleString('id-ID')}
+                </span>
+                <span className="text-[10px] font-semibold text-sky-900/80 leading-tight">
+                  Bumil, Busui &amp; SMP/SMA
+                </span>
               </div>
 
               {/* Khusus / Non-Telur */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
-                    Khusus / Non-Telur
-                  </span>
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl py-4 xl:py-5 px-3 text-center flex flex-col items-center justify-center gap-1">
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
                   <ShieldAlert
-                    size={15}
+                    size={13}
                     className={
                       (metrics?.nonTelurAlergiCount || 0) > 0
                         ? 'text-rose-600'
                         : 'text-slate-400'
                     }
                   />
+                  Non-Telur
+                </span>
+                <div
+                  className={`text-3xl xl:text-4xl font-extrabold font-mono leading-none my-1 ${
+                    (metrics?.nonTelurAlergiCount || 0) > 0
+                      ? 'text-rose-700'
+                      : 'text-slate-800'
+                  }`}
+                >
+                  {(metrics?.nonTelurAlergiCount || 0).toLocaleString('id-ID')}
                 </div>
+                <span className="text-[10.5px] font-bold text-slate-600">
+                  {(metrics?.nonTelurAlergiCount || 0) > 0
+                    ? 'Penyesuaian Lauk'
+                    : 'Nihil Alergi'}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-500 leading-tight">
+                  Catatan Alergi BNBA
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Panel Bawah: Ringkasan Progres Verifikasi BNBA (Posyandu 3B vs Lembaga Sekolah) */}
+          <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3.5 flex-1 min-h-0 flex flex-col justify-between overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[#059669]">
+                  <ShieldCheck size={15} />
+                </span>
                 <div>
-                  <div
-                    className={`text-2xl xl:text-4xl font-black font-mono tracking-tight ${
-                      (metrics?.nonTelurAlergiCount || 0) > 0
-                        ? 'text-rose-700'
-                        : 'text-slate-800'
-                    }`}
-                  >
-                    {(metrics?.nonTelurAlergiCount || 0).toLocaleString('id-ID')}
+                  <h2 className="text-sm xl:text-base font-extrabold text-[#0F294A] leading-tight">
+                    Progres Verifikasi BNBA
+                  </h2>
+                  <p className="text-[10.5px] font-semibold text-slate-500">
+                    Kelengkapan NIK/NISN &amp; validasi usia Posyandu 3B vs Sekolah
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-extrabold font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#059669] border border-emerald-200">
+                Global {metrics?.pctKelengkapanValid ?? 0}%
+              </span>
+            </div>
+
+            <div className="flex-1 min-h-0 flex flex-col justify-evenly gap-2 pt-2">
+              {/* Bar 1: Posyandu 3B */}
+              <div className="bg-amber-50/50 border border-amber-200/90 rounded-xl px-3.5 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Posyandu 3B (Balita, Bumil, Busui)
+                    </span>
+                    <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-white border border-amber-200 text-amber-900">
+                      {metrics?.posyanduValid100Points || 0}/{metrics?.posyanduTotalPoints || 0} Titik Valid 100%
+                    </span>
                   </div>
-                  <div className="text-[10.5px] font-bold text-slate-500 mt-0.5">
-                    {(metrics?.nonTelurAlergiCount || 0) > 0
-                      ? 'Perlu Penyesuaian Lauk'
-                      : 'Nihil Alergi Aktif'}
+                  <div className="flex items-baseline gap-2 font-mono">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      {(metrics?.posyanduValidBnbaTotal || 0).toLocaleString('id-ID')}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      / {(metrics?.posyanduTargetTotal || 0).toLocaleString('id-ID')}
+                    </span>
+                    <span className="text-xs font-black text-[#D97706]">
+                      ({metrics?.posyanduCompletionPercent ?? 0}%)
+                    </span>
                   </div>
                 </div>
-                <p className="text-[10.5px] font-semibold text-slate-600 leading-snug pt-1 border-t border-slate-200">
-                  Pemantauan pantangan / alergi telur BNBA
-                </p>
+                <div className="h-2.5 w-full rounded-full bg-white border border-amber-200/80 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#D97706] to-[#059669] rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, metrics?.posyanduCompletionPercent || 0)}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Bar 2: Lembaga Sekolah */}
+              <div className="bg-sky-50/50 border border-sky-200/90 rounded-xl px-3.5 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Lembaga Sekolah (PAUD/TK, SD, SMP, SMA, Santri)
+                    </span>
+                    <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-white border border-sky-200 text-[#0F294A]">
+                      {metrics?.sekolahValid100Points || 0}/{metrics?.sekolahTotalPoints || 0} Sekolah Valid 100%
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2 font-mono">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      {(metrics?.sekolahValidBnbaTotal || 0).toLocaleString('id-ID')}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      / {(metrics?.sekolahTargetTotal || 0).toLocaleString('id-ID')}
+                    </span>
+                    <span className="text-xs font-black text-[#0F294A]">
+                      ({metrics?.sekolahCompletionPercent ?? 0}%)
+                    </span>
+                  </div>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-white border border-sky-200/80 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#0F294A] to-[#059669] rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(100, metrics?.sekolahCompletionPercent || 0)}%` }}
+                  />
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* KOLOM KANAN (col-span-3) — LIVE FEED OPERASIONAL DAPUR (HARI INI) */}
+        {/* KOLOM KANAN (col-span-3) — LIVE FEED 7 DIVISI RELAWAN & LOGISTIK BAHAN */}
         <div className="col-span-3 min-h-0 flex flex-col gap-2.5 xl:gap-3 overflow-hidden">
           {/* Panel Atas: Checklist 7 Divisi Relawan */}
           <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3 shrink-0">
@@ -758,14 +808,14 @@ export function KioskModeDisplay({
               </span>
             </div>
 
-            <div className="mt-2 space-y-1">
+            <div className="mt-2 space-y-1.5">
               {divisionStatuses.map((div) => (
                 <div
                   key={div.divisi}
-                  className={`flex items-center justify-between px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
                     div.reported
-                      ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
-                      : 'bg-slate-50 border-slate-200/80 text-slate-500'
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                      : 'bg-slate-50/80 border-slate-200 text-slate-600'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -777,24 +827,26 @@ export function KioskModeDisplay({
                     <span className="truncate">{div.shortLabel}</span>
                   </div>
                   <span
-                    className={`font-mono text-[10px] shrink-0 ${
-                      div.reported ? 'text-[#059669] font-extrabold' : 'text-slate-400'
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${
+                      div.reported
+                        ? 'bg-emerald-100/90 border-emerald-300 text-[#059669]'
+                        : 'bg-slate-100 border-slate-200 text-slate-500'
                     }`}
                   >
-                    {div.reported ? `${div.latestTime || '✓'} WIB` : 'Belum'}
+                    {div.reported ? `Sudah Lapor · ${div.latestTime || '✓'}` : 'Menunggu'}
                   </span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Panel Bawah: Ringkasan Penerimaan Barang Hari Ini */}
+          {/* Panel Bawah: Penerimaan Barang Hari Ini */}
           <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-3 flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2 shrink-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <PackageCheck size={15} className="text-[#0F294A] shrink-0" />
                 <h2 className="text-xs xl:text-sm font-extrabold text-[#0F294A] truncate">
-                  Logistik Bahan Hari Ini
+                  Penerimaan Barang Hari Ini
                 </h2>
               </div>
               <span className="text-[10.5px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-slate-100 text-[#0F294A] border border-slate-200 shrink-0">

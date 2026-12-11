@@ -1,6 +1,7 @@
 "use client"
 import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   Building2, Users, CheckCircle2, RotateCw, GraduationCap, Heart, ArrowRight,
   Clock, Utensils, UtensilsCrossed, Calendar, Edit3, Plus, Printer,
@@ -78,6 +79,8 @@ function OperationalDashboardSkeleton() {
 
 
 export default function BerandaOperasionalPage() {
+  const pathname = usePathname()
+  const router = useRouter()
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [currentTime, setCurrentTime] = useState<Date | null>(null)
@@ -2173,7 +2176,15 @@ export default function BerandaOperasionalPage() {
       {/* Executive Kiosk TV Display Overlay Component */}
       <KioskModeDisplay
         isOpen={showKioskModal}
-        onClose={() => setShowKioskModal(false)}
+        onClose={() => {
+          if (typeof document !== 'undefined' && document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {})
+          }
+          setShowKioskModal(false)
+          if (pathname !== '/' || (typeof window !== 'undefined' && window.location.search.includes('mode=tv'))) {
+            router.replace('/')
+          }
+        }}
         initialKpmList={kpmList}
         initialBnbaList={bnbaList}
         initialMenuDb={menuDb}

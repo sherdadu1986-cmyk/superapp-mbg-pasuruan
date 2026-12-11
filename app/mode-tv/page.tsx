@@ -10,11 +10,10 @@ export default function ModeTvPage() {
   const router = useRouter()
 
   const handleClose = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      router.back()
-    } else {
-      router.push('/dashboard/penerima-manfaat')
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => { })
     }
+    router.replace('/')
   }
 
   return (

@@ -1,7 +1,7 @@
 "use client"
 import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
   LayoutGrid, 
@@ -96,12 +96,30 @@ function BgnLogo({ compact = false }: { compact?: boolean }) {
 
 export default function AppLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({})
   const [isKioskOpen, setIsKioskOpen] = useState(false)
 
-  // Load saved sidebar state preference from localStorage
+  const handleExitKiosk = React.useCallback(() => {
+    if (typeof document !== 'undefined' && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    }
+    setIsKioskOpen(false)
+    if (typeof window !== 'undefined') {
+      const hasTvQuery =
+        window.location.search.includes('mode=tv') ||
+        window.location.search.includes('kiosk=')
+      if (pathname !== '/' || hasTvQuery) {
+        router.replace('/')
+      }
+    } else if (pathname !== '/') {
+      router.replace('/')
+    }
+  }, [pathname, router])
+
+  // Load saved sidebar state preference from localStorage & reset kiosk overlay on route change
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedState = localStorage.getItem('mbg_sidebar_state')
@@ -111,8 +129,8 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
     }
   }, [])
 
-  // If inside isolated sub-app route /lap-keu, bypass BGN wrapper layout completely
-  if (pathname && pathname.startsWith('/lap-keu')) {
+  // If inside isolated sub-app route /lap-keu or standalone /mode-tv, bypass BGN wrapper layout completely
+  if (pathname && (pathname.startsWith('/lap-keu') || pathname.startsWith('/mode-tv'))) {
     return <>{children}</>
   }
 
@@ -445,13 +463,17 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
           <button
             type="button"
             onClick={() => {
+              if (isKioskOpen) {
+                handleExitKiosk()
+                return
+              }
               if (typeof window !== 'undefined' && document.documentElement.requestFullscreen) {
                 document.documentElement.requestFullscreen().catch(() => {})
               }
               setIsKioskOpen(true)
             }}
             className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 hover:bg-white/90 border border-white/80 backdrop-blur-md shadow-xs transition-all duration-300 text-slate-800 font-semibold text-xs cursor-pointer active:scale-95"
-            title="Buka Mode Presentasi TV Dinding"
+            title={isKioskOpen ? 'Keluar Mode Layar TV' : 'Buka Mode Presentasi TV Dinding'}
           >
             <Tv size={15} className="text-blue-600 animate-pulse" />
             <span className="hidden sm:inline">Mode Layar TV</span>
@@ -533,7 +555,7 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
       {isKioskOpen && (
         <KioskModeDisplay
           isOpen={isKioskOpen}
-          onClose={() => setIsKioskOpen(false)}
+          onClose={handleExitKiosk}
         />
       )}
     </div>
