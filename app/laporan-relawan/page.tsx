@@ -1183,7 +1183,7 @@ export default function LaporanRelawanPage() {
               <datalist id="relawan-sppg-datalist">
                 {relawanOptions.map((r) => (
                   <option key={r.id} value={r.nama_lengkap}>
-                    {r.divisi}
+                    {r.divisi_penugasan}
                   </option>
                 ))}
               </datalist>

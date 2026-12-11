@@ -761,7 +761,13 @@ const LEGACY_DUMMY_RELAWAN_NIKS = new Set([
 
 export function buildDivisionReportStatuses(
   todayReports: LaporanRelawanRecord[],
-  relawanRows: Array<{ nik?: string; divisi?: string; status?: string }> = []
+  relawanRows: Array<{
+    nik?: string
+    divisi_penugasan?: string
+    status_keaktifan?: string
+    divisi?: string
+    status?: string
+  }> = []
 ): {
   divisionStatuses: TvDivisionReportStatus[]
   reportedDivisionsCount: number
@@ -771,7 +777,7 @@ export function buildDivisionReportStatuses(
 } {
   const activeRelawan = relawanRows.filter((r) => {
     if (r.nik && LEGACY_DUMMY_RELAWAN_NIKS.has(String(r.nik).trim())) return false
-    const st = String(r.status || 'Aktif').trim().toLowerCase()
+    const st = String(r.status_keaktifan ?? r.status ?? 'Aktif').trim().toLowerCase()
     return st !== 'non-aktif' && st !== 'nonaktif' && st !== 'cuti'
   })
 
@@ -779,7 +785,7 @@ export function buildDivisionReportStatuses(
   let managementRelawanCount = 0
 
   for (const rel of activeRelawan) {
-    const divUpper = String(rel.divisi || '').toUpperCase()
+    const divUpper = String(rel.divisi_penugasan ?? rel.divisi ?? '').toUpperCase()
     const matched = RELAWAN_DIVISION_BUCKET_RULES.find((b) =>
       b.keywords.some((kw) => divUpper.includes(kw))
     )
@@ -970,7 +976,7 @@ export async function fetchModeTvSnapshot(options?: {
       .limit(50),
     client
       .from('relawan_sppg')
-      .select('nik, divisi, status')
+      .select('nik, divisi_penugasan, status_keaktifan')
       .limit(200),
   ])
 
@@ -979,7 +985,11 @@ export async function fetchModeTvSnapshot(options?: {
   const arsipRow = (arsipMenuRes.data?.[0] || null) as ArsipMenuGiziRecord | null
   const laporanRows = (laporanRes.data || []) as LaporanRelawanRecord[]
   const penerimaanRows = (penerimaanRes.data || []) as PenerimaanBarangRecord[]
-  const relawanRows = (relawanRes.data || []) as Array<{ nik?: string; divisi?: string; status?: string }>
+  const relawanRows = (relawanRes.data || []) as Array<{
+    nik?: string
+    divisi_penugasan?: string
+    status_keaktifan?: string
+  }>
 
   const menuToday = buildTvMenuToday(todayIso, menuHarianRow, arsipRow)
   const metrics = computeTvPortionAndFleetMetrics(kpmList, bnbaRows, options)

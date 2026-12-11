@@ -58,7 +58,7 @@ export interface RelawanBiodata {
   email: string
   no_hp: string
   // Bagian B. Data Kependudukan
-  alamat: string
+  alamat_domisili: string
   kode_pos: string
   status_perkawinan: string
   golongan_darah: string
@@ -66,14 +66,12 @@ export interface RelawanBiodata {
   // Bagian C. Data Pendidikan
   pendidikan_terakhir: string
   // Bagian D. Data Kepegawaian
-  divisi: string
-  status: RelawanStatusValue
-  mulai_bekerja: string
+  divisi_penugasan: string
+  status_keaktifan: RelawanStatusValue
+  tanggal_mulai_bekerja: string
   no_rekening_bni: string
   foto_url: string
-  no_bpjstk?: string
   created_at?: string
-  updated_at?: string
 }
 
 export function getJakartaTodayIso(): string {
@@ -100,15 +98,15 @@ export function createEmptyRelawanBiodata(): RelawanBiodata {
     nama_ibu_kandung: '',
     email: '',
     no_hp: '',
-    alamat: '',
+    alamat_domisili: '',
     kode_pos: '',
     status_perkawinan: 'Belum Kawin',
-    golongan_darah: 'Tidak Tahu',
+    golongan_darah: '',
     npwp: '',
     pendidikan_terakhir: 'SMA/SMK',
-    divisi: DIVISI_RELAWAN_SPPG_19[0],
-    status: 'Aktif',
-    mulai_bekerja: getJakartaTodayIso(),
+    divisi_penugasan: DIVISI_RELAWAN_SPPG_19[0],
+    status_keaktifan: 'Aktif',
+    tanggal_mulai_bekerja: getJakartaTodayIso(),
     no_rekening_bni: '',
     foto_url: '',
   }
@@ -144,20 +142,21 @@ export function normalizeRelawanRecord(raw: any): RelawanBiodata {
     nama_ibu_kandung: String(raw?.nama_ibu_kandung || ''),
     email: String(raw?.email || ''),
     no_hp: digitsOnly(raw?.no_hp),
-    alamat: String(raw?.alamat || ''),
+    alamat_domisili: String(raw?.alamat_domisili ?? raw?.alamat ?? ''),
     kode_pos: digitsOnly(raw?.kode_pos),
     status_perkawinan: String(raw?.status_perkawinan || ''),
     golongan_darah: String(raw?.golongan_darah || ''),
     npwp: String(raw?.npwp || ''),
     pendidikan_terakhir: String(raw?.pendidikan_terakhir || ''),
-    divisi: String(raw?.divisi || ''),
-    status: normalizeStatusRelawan(raw?.status),
-    mulai_bekerja: raw?.mulai_bekerja ? String(raw.mulai_bekerja).slice(0, 10) : '',
+    divisi_penugasan: String(raw?.divisi_penugasan ?? raw?.divisi ?? ''),
+    status_keaktifan: normalizeStatusRelawan(raw?.status_keaktifan ?? raw?.status),
+    tanggal_mulai_bekerja:
+      raw?.tanggal_mulai_bekerja || raw?.mulai_bekerja
+        ? String(raw?.tanggal_mulai_bekerja ?? raw?.mulai_bekerja).slice(0, 10)
+        : '',
     no_rekening_bni: digitsOnly(raw?.no_rekening_bni),
     foto_url: raw?.foto_url ? String(raw.foto_url).trim() : '',
-    no_bpjstk: digitsOnly(raw?.no_bpjstk),
     created_at: raw?.created_at ? String(raw.created_at) : undefined,
-    updated_at: raw?.updated_at ? String(raw.updated_at) : undefined,
   }
 }
 
@@ -208,8 +207,8 @@ export function validateRelawanFieldErrors(
     errors.no_hp = 'Nomor HP/WA wajib diawali 08 atau 628 (9–15 digit)'
   }
 
-  if (!data.alamat.trim() || data.alamat.trim().length < 8) {
-    errors.alamat = 'Alamat domisili lengkap wajib diisi'
+  if (!data.alamat_domisili.trim() || data.alamat_domisili.trim().length < 8) {
+    errors.alamat_domisili = 'Alamat domisili lengkap wajib diisi'
   }
 
   const cleanKodePos = digitsOnly(data.kode_pos)
@@ -221,12 +220,12 @@ export function validateRelawanFieldErrors(
     errors.pendidikan_terakhir = 'Pilih pendidikan terakhir'
   }
 
-  if (!data.divisi.trim()) {
-    errors.divisi = 'Pilih divisi penugasan'
+  if (!data.divisi_penugasan.trim()) {
+    errors.divisi_penugasan = 'Pilih divisi penugasan'
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.mulai_bekerja.trim())) {
-    errors.mulai_bekerja = 'Tanggal mulai bekerja wajib diisi'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_mulai_bekerja.trim())) {
+    errors.tanggal_mulai_bekerja = 'Tanggal mulai bekerja wajib diisi'
   }
 
   return errors
@@ -244,17 +243,16 @@ export function getSectionCompletionStats(data: RelawanBiodata) {
     /^(08|628)\d{7,13}$/.test(digitsOnly(data.no_hp))
 
   const partBDone =
-    data.alamat.trim().length >= 8 &&
+    data.alamat_domisili.trim().length >= 8 &&
     Boolean(data.status_perkawinan.trim()) &&
-    Boolean(data.golongan_darah.trim()) &&
     (!digitsOnly(data.kode_pos) || /^\d{5}$/.test(digitsOnly(data.kode_pos)))
 
   const partCDone = Boolean(data.pendidikan_terakhir.trim())
 
   const partDDone =
-    Boolean(data.divisi.trim()) &&
-    Boolean(data.status.trim()) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(data.mulai_bekerja)
+    Boolean(data.divisi_penugasan.trim()) &&
+    Boolean(String(data.status_keaktifan || '').trim()) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_mulai_bekerja)
 
   const completedCount = [partADone, partBDone, partCDone, partDDone].filter(Boolean).length
 
@@ -322,28 +320,80 @@ export async function resetAllRelawanSppg(): Promise<void> {
   }
 }
 
-export function buildRelawanSupabasePayload(item: RelawanBiodata): Record<string, any> {
+function normalizeDateStr(val: unknown): string {
+  if (val === null || val === undefined || val === '') return ''
+  const s = String(val).trim()
+  if (!s) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const dmYMatch = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)
+  if (dmYMatch) {
+    return `${dmYMatch[3]}-${dmYMatch[2].padStart(2, '0')}-${dmYMatch[1].padStart(2, '0')}`
+  }
+  return s.slice(0, 10)
+}
+
+export interface RelawanSupabasePayload {
+  nama_lengkap: string
+  nik: string
+  no_kk: string | null
+  jenis_kelamin: string
+  tempat_lahir: string | null
+  tanggal_lahir: string | null
+  nama_ibu_kandung: string | null
+  email: string | null
+  no_hp: string | null
+  alamat_domisili: string | null
+  kode_pos: string | null
+  status_perkawinan: string
+  golongan_darah: string | null
+  npwp: string | null
+  pendidikan_terakhir: string
+  divisi_penugasan: string
+  status_keaktifan: 'Aktif' | 'Cuti' | 'Nonaktif'
+  tanggal_mulai_bekerja: string | null
+  no_rekening_bni: string | null
+  foto_url: string | null
+}
+
+/**
+ * Exact 20 official database columns on `public.relawan_sppg`
+ */
+export function buildRelawanSupabasePayload(
+  item: Partial<RelawanBiodata> & Record<string, any>
+): RelawanSupabasePayload {
+  const emailTrim = String(item.email || '').trim()
+  const kodePosTrim = digitsOnly(item.kode_pos)
+  const golDarahTrim = String(item.golongan_darah || '').trim()
+  const npwpTrim = String(item.npwp || '').trim()
+  const rekTrim = digitsOnly(item.no_rekening_bni)
+  const fotoTrim = String(item.foto_url || '').trim()
+  const rawAlamat = item.alamat_domisili ?? item.alamat ?? ''
+  const rawDivisi = item.divisi_penugasan ?? item.divisi ?? DIVISI_RELAWAN_SPPG_19[0]
+  const rawStatus = item.status_keaktifan ?? item.status ?? 'Aktif'
+  const rawMulai = item.tanggal_mulai_bekerja ?? item.mulai_bekerja ?? ''
+
   return {
-    nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap),
+    nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap || ''),
     nik: digitsOnly(item.nik),
     no_kk: digitsOnly(item.no_kk) || null,
     jenis_kelamin: item.jenis_kelamin || 'Laki-laki',
-    tempat_lahir: item.tempat_lahir.trim() || null,
-    tanggal_lahir: item.tanggal_lahir || null,
-    nama_ibu_kandung: item.nama_ibu_kandung ? formatNamaKapitalRapi(item.nama_ibu_kandung) : null,
-    email: item.email.trim() || null,
+    tempat_lahir: String(item.tempat_lahir || '').trim() || null,
+    tanggal_lahir: normalizeDateStr(item.tanggal_lahir) || null,
+    nama_ibu_kandung: item.nama_ibu_kandung
+      ? formatNamaKapitalRapi(item.nama_ibu_kandung)
+      : null,
+    email: emailTrim || null,
     no_hp: digitsOnly(item.no_hp) || null,
-    alamat: item.alamat.trim() || null,
-    kode_pos: digitsOnly(item.kode_pos) || null,
-    status_perkawinan: item.status_perkawinan || 'Belum Kawin',
-    golongan_darah: item.golongan_darah || 'Tidak Tahu',
-    npwp: item.npwp.trim() || null,
-    pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
-    divisi: item.divisi || DIVISI_RELAWAN_SPPG_19[0],
-    status: normalizeStatusRelawan(item.status),
-    mulai_bekerja: item.mulai_bekerja || null,
-    no_rekening_bni: digitsOnly(item.no_rekening_bni) || null,
-    foto_url: item.foto_url?.trim() || null,
-    updated_at: new Date().toISOString(),
+    alamat_domisili: String(rawAlamat).trim() || null,
+    kode_pos: kodePosTrim || null,
+    status_perkawinan: String(item.status_perkawinan || '').trim() || 'Belum Kawin',
+    golongan_darah: golDarahTrim || null,
+    npwp: npwpTrim || null,
+    pendidikan_terakhir: String(item.pendidikan_terakhir || '').trim() || 'SMA/SMK',
+    divisi_penugasan: String(rawDivisi).trim() || DIVISI_RELAWAN_SPPG_19[0],
+    status_keaktifan: normalizeStatusRelawan(rawStatus),
+    tanggal_mulai_bekerja: normalizeDateStr(rawMulai) || null,
+    no_rekening_bni: rekTrim || null,
+    foto_url: fotoTrim || null,
   }
 }

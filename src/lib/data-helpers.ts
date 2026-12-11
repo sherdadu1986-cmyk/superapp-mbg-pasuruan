@@ -1,8 +1,9 @@
 import { supabase } from './supabase'
 import {
+  buildRelawanSupabasePayload,
   clearLegacyRelawanLocalStorage,
-  formatNamaKapitalRapi,
-  normalizeStatusRelawan,
+  normalizeRelawanRecord,
+  type RelawanBiodata,
 } from './relawan-sppg'
 
 // ─── Type Definitions ───────────────────────────────────────
@@ -1255,31 +1256,8 @@ export async function deleteBnbaBulkIds(ids: string[]): Promise<boolean> {
 
 // ─── Data Relawan SPPG Helpers ───────────────────────────────
 
-export interface RelawanSppg {
+export interface RelawanSppg extends RelawanBiodata {
   id: string
-  nama_lengkap: string
-  nik?: string | null
-  no_kk?: string | null
-  jenis_kelamin?: string | null
-  tempat_lahir?: string | null
-  tanggal_lahir?: string | null
-  nama_ibu_kandung?: string | null
-  divisi: string
-  email?: string | null
-  status: 'Aktif' | 'Cuti' | 'Nonaktif' | 'Non-Aktif'
-  no_hp?: string | null
-  pendidikan_terakhir?: string | null
-  mulai_bekerja?: string | null
-  alamat?: string | null
-  kode_pos?: string | null
-  status_perkawinan?: string | null
-  golongan_darah?: string | null
-  npwp?: string | null
-  no_bpjstk?: string | null
-  no_rekening_bni?: string | null
-  foto_url?: string | null
-  created_at?: string
-  updated_at?: string
 }
 
 export const INITIAL_RELAWAN_DATA: RelawanSppg[] = []
@@ -1296,28 +1274,10 @@ export async function fetchRelawanSppgList(): Promise<RelawanSppg[]> {
     return []
   }
 
-  return (data || []) as RelawanSppg[]
-}
-
-function normalizeDateStr(val: any): string {
-  if (val === null || val === undefined || val === '') return ''
-  const s = String(val).trim()
-  if (!s) return ''
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-  const dmYMatch = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)
-  if (dmYMatch) {
-    const d = String(dmYMatch[1]).padStart(2, '0')
-    const m = String(dmYMatch[2]).padStart(2, '0')
-    const y = dmYMatch[3]
-    return `${y}-${m}-${d}`
-  }
-  try {
-    const parsed = new Date(s)
-    if (!isNaN(parsed.getTime())) {
-      return parsed.toISOString().split('T')[0]
-    }
-  } catch {}
-  return s
+  return (data || []).map((row) => ({
+    ...normalizeRelawanRecord(row),
+    id: String(row.id),
+  }))
 }
 
 export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<RelawanSppg> {
@@ -1325,40 +1285,9 @@ export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<Relaw
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   const isEdit = !!(item.id && uuidRegex.test(item.id))
 
-  const cleanNik = item.nik ? String(item.nik).replace(/[^0-9]/g, '').trim() : null
-  const cleanKk = item.no_kk ? String(item.no_kk).replace(/[^0-9]/g, '').trim() : null
-  const cleanHp = item.no_hp ? String(item.no_hp).replace(/[^0-9]/g, '').trim() : null
-  const cleanKodePos = item.kode_pos ? String(item.kode_pos).replace(/[^0-9]/g, '').trim() : null
-  const cleanRekening = item.no_rekening_bni ? String(item.no_rekening_bni).replace(/[^0-9]/g, '').trim() : null
+  const payload = buildRelawanSupabasePayload(item)
 
-  const cleanTglLahir = item.tanggal_lahir ? normalizeDateStr(item.tanggal_lahir) : null
-  const cleanMulaiBekerja = item.mulai_bekerja ? normalizeDateStr(item.mulai_bekerja) : null
-
-  const payload: Record<string, any> = {
-    nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap || ''),
-    nik: cleanNik,
-    no_kk: cleanKk || null,
-    jenis_kelamin: item.jenis_kelamin || 'Laki-laki',
-    tempat_lahir: item.tempat_lahir?.trim() || null,
-    tanggal_lahir: cleanTglLahir || null,
-    nama_ibu_kandung: item.nama_ibu_kandung ? formatNamaKapitalRapi(item.nama_ibu_kandung) : null,
-    divisi: item.divisi || 'Persiapan',
-    email: item.email?.trim() || null,
-    status: normalizeStatusRelawan(item.status),
-    no_hp: cleanHp || null,
-    alamat: item.alamat?.trim() || null,
-    kode_pos: cleanKodePos || null,
-    status_perkawinan: item.status_perkawinan || 'Belum Kawin',
-    golongan_darah: item.golongan_darah || 'Tidak Tahu',
-    npwp: item.npwp?.trim() || null,
-    pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
-    mulai_bekerja: cleanMulaiBekerja || null,
-    no_rekening_bni: cleanRekening || null,
-    foto_url: item.foto_url?.trim() || null,
-    updated_at: new Date().toISOString(),
-  }
-
-  let dbData: RelawanSppg | null = null
+  let dbData: any = null
   let dbError: any = null
 
   if (isEdit && item.id) {
@@ -1389,7 +1318,10 @@ export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<Relaw
     throw new Error('Supabase tidak mengembalikan data relawan.')
   }
 
-  return dbData
+  return {
+    ...normalizeRelawanRecord(dbData),
+    id: String(dbData.id),
+  }
 }
 
 export async function deleteRelawanSppg(id: string): Promise<boolean> {
@@ -1402,47 +1334,19 @@ export async function deleteRelawanSppg(id: string): Promise<boolean> {
   return true
 }
 
-export async function bulkSaveRelawanSppg(items: Partial<RelawanSppg>[]): Promise<{ success: boolean; error?: any; data?: RelawanSppg[] }> {
+export async function bulkSaveRelawanSppg(
+  items: Partial<RelawanSppg>[]
+): Promise<{ success: boolean; error?: any; data?: RelawanSppg[] }> {
   clearLegacyRelawanLocalStorage()
   if (!items || items.length === 0) return { success: false }
 
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
   const cleanedRows = items.map((item) => {
-    const cleanNik = String(item.nik || '').replace(/[^0-9]/g, '').trim()
-    const cleanKk = String(item.no_kk || '').replace(/[^0-9]/g, '').trim()
-    const cleanHp = String(item.no_hp || '').replace(/[^0-9]/g, '').trim()
-    const cleanKodePos = String(item.kode_pos || '').replace(/[^0-9]/g, '').trim()
-    const cleanRekening = String(item.no_rekening_bni || '').replace(/[^0-9]/g, '').trim()
-
-    const payload: Record<string, any> = {
-      nama_lengkap: formatNamaKapitalRapi(item.nama_lengkap || ''),
-      nik: cleanNik,
-      no_kk: cleanKk || null,
-      jenis_kelamin: item.jenis_kelamin || 'Laki-laki',
-      tempat_lahir: item.tempat_lahir?.trim() || null,
-      tanggal_lahir: item.tanggal_lahir ? normalizeDateStr(item.tanggal_lahir) : null,
-      nama_ibu_kandung: item.nama_ibu_kandung ? formatNamaKapitalRapi(item.nama_ibu_kandung) : null,
-      email: item.email?.trim() || null,
-      no_hp: cleanHp || null,
-      alamat: item.alamat?.trim() || null,
-      kode_pos: cleanKodePos || null,
-      status_perkawinan: item.status_perkawinan || 'Belum Kawin',
-      golongan_darah: item.golongan_darah || 'Tidak Tahu',
-      npwp: item.npwp?.trim() || null,
-      pendidikan_terakhir: item.pendidikan_terakhir || 'SMA/SMK',
-      divisi: item.divisi || 'Persiapan',
-      status: normalizeStatusRelawan(item.status),
-      mulai_bekerja: item.mulai_bekerja ? normalizeDateStr(item.mulai_bekerja) : null,
-      no_rekening_bni: cleanRekening || null,
-      foto_url: item.foto_url?.trim() || null,
-      updated_at: new Date().toISOString(),
-    }
-
+    const payload: Record<string, any> = buildRelawanSupabasePayload(item)
     if (item.id && uuidRegex.test(item.id)) {
       payload.id = item.id
     }
-
     return payload
   })
 
@@ -1457,7 +1361,13 @@ export async function bulkSaveRelawanSppg(items: Partial<RelawanSppg>[]): Promis
       return { success: false, error: upsertError }
     }
 
-    return { success: true, data: (upsertData || []) as RelawanSppg[] }
+    return {
+      success: true,
+      data: (upsertData || []).map((row) => ({
+        ...normalizeRelawanRecord(row),
+        id: String(row.id),
+      })),
+    }
   } catch (err) {
     console.error('Exception bulkSaveRelawanSppg:', err)
     return { success: false, error: err }

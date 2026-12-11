@@ -1,6 +1,6 @@
 -- ============================================================
 -- BGN (Badan Gizi Nasional) Super App Schema Migration v2
--- Module: Data Relawan SPPG (4-Bagian Biodata + Form Mandiri)
+-- Module: Data Relawan SPPG (20 Kolom Resmi + Bucket foto-relawan)
 -- Execute this SQL script in Supabase SQL Editor.
 -- ============================================================
 
@@ -17,40 +17,40 @@ CREATE TABLE IF NOT EXISTS public.relawan_sppg (
     nama_ibu_kandung VARCHAR(255),
     email VARCHAR(150),
     no_hp VARCHAR(50),
-    alamat TEXT,
+    alamat_domisili TEXT,
     kode_pos VARCHAR(10),
     status_perkawinan VARCHAR(40),
     golongan_darah VARCHAR(20),
     npwp VARCHAR(40),
     pendidikan_terakhir VARCHAR(50),
-    divisi VARCHAR(100) NOT NULL DEFAULT 'Pengolahan',
-    status VARCHAR(50) NOT NULL DEFAULT 'Aktif',
-    mulai_bekerja DATE,
-    no_bpjstk VARCHAR(50),
+    divisi_penugasan VARCHAR(100) NOT NULL DEFAULT 'Pengolahan',
+    status_keaktifan VARCHAR(50) NOT NULL DEFAULT 'Aktif',
+    tanggal_mulai_bekerja DATE,
     no_rekening_bni VARCHAR(50),
     foto_url TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Add 4-section biodata columns safely if table already exists
+-- Add missing columns safely on existing table
 ALTER TABLE public.relawan_sppg
     ADD COLUMN IF NOT EXISTS no_kk VARCHAR(50),
     ADD COLUMN IF NOT EXISTS jenis_kelamin VARCHAR(20),
     ADD COLUMN IF NOT EXISTS nama_ibu_kandung VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS alamat_domisili TEXT,
     ADD COLUMN IF NOT EXISTS kode_pos VARCHAR(10),
     ADD COLUMN IF NOT EXISTS status_perkawinan VARCHAR(40),
     ADD COLUMN IF NOT EXISTS golongan_darah VARCHAR(20),
     ADD COLUMN IF NOT EXISTS npwp VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS divisi_penugasan VARCHAR(100) DEFAULT 'Pengolahan',
+    ADD COLUMN IF NOT EXISTS status_keaktifan VARCHAR(50) DEFAULT 'Aktif',
+    ADD COLUMN IF NOT EXISTS tanggal_mulai_bekerja DATE,
     ADD COLUMN IF NOT EXISTS foto_url TEXT;
 
--- Indexes
 CREATE INDEX IF NOT EXISTS idx_relawan_nik ON public.relawan_sppg(nik);
 CREATE INDEX IF NOT EXISTS idx_relawan_no_kk ON public.relawan_sppg(no_kk);
-CREATE INDEX IF NOT EXISTS idx_relawan_divisi ON public.relawan_sppg(divisi);
-CREATE INDEX IF NOT EXISTS idx_relawan_status ON public.relawan_sppg(status);
+CREATE INDEX IF NOT EXISTS idx_relawan_divisi_penugasan ON public.relawan_sppg(divisi_penugasan);
+CREATE INDEX IF NOT EXISTS idx_relawan_status_keaktifan ON public.relawan_sppg(status_keaktifan);
 
--- Permissive RLS for Admin + Self-Service Form (/daftar-relawan)
 ALTER TABLE public.relawan_sppg ENABLE ROW LEVEL SECURITY;
 
 DO $$
@@ -118,8 +118,5 @@ BEGIN
             WITH CHECK (bucket_id = 'foto-relawan');
     END IF;
 END $$;
-
--- Opsional: jalankan baris di bawah jika ingin mengosongkan data relawan lama ke 0 baris
--- TRUNCATE TABLE public.relawan_sppg RESTART IDENTITY;
 
 NOTIFY pgrst, 'reload schema';

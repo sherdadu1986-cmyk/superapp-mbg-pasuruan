@@ -400,15 +400,15 @@ export default function DataRelawanSppgPage() {
         'Nama Ibu Kandung': rec.nama_ibu_kandung || '-',
         Email: rec.email || '-',
         'No. HP / WhatsApp': rec.no_hp || '-',
-        'Alamat Domisili': rec.alamat || '-',
+        'Alamat Domisili': rec.alamat_domisili || '-',
         'Kode Pos': rec.kode_pos || '-',
         'Status Perkawinan': rec.status_perkawinan || '-',
         'Golongan Darah': rec.golongan_darah || '-',
         NPWP: rec.npwp || '-',
         'Pendidikan Terakhir': rec.pendidikan_terakhir || '-',
-        'Divisi Penugasan': rec.divisi || '-',
-        'Status Keaktifan': normalizeStatusRelawan(rec.status),
-        'Tanggal Mulai Bekerja': rec.mulai_bekerja || '-',
+        'Divisi Penugasan': rec.divisi_penugasan || '-',
+        'Status Keaktifan': normalizeStatusRelawan(rec.status_keaktifan),
+        'Tanggal Mulai Bekerja': rec.tanggal_mulai_bekerja || '-',
         'No. Rekening BNI': rec.no_rekening_bni || '-',
         'Link Foto Profil': rec.foto_url || '-',
       }
@@ -492,18 +492,18 @@ export default function DataRelawanSppgPage() {
           ),
           email: cleanCellStr(idxEmail >= 0 ? row[idxEmail] : ''),
           no_hp: digitsOnly(idxHp >= 0 ? row[idxHp] : ''),
-          alamat: cleanCellStr(idxAlamat >= 0 ? row[idxAlamat] : ''),
+          alamat_domisili: cleanCellStr(idxAlamat >= 0 ? row[idxAlamat] : ''),
           kode_pos: digitsOnly(idxPos >= 0 ? row[idxPos] : ''),
           status_perkawinan:
             cleanCellStr(idxKawin >= 0 ? row[idxKawin] : '') || 'Belum Kawin',
           golongan_darah:
-            cleanCellStr(idxDarah >= 0 ? row[idxDarah] : '') || 'Tidak Tahu',
+            cleanCellStr(idxDarah >= 0 ? row[idxDarah] : '') || '',
           npwp: cleanCellStr(idxNpwp >= 0 ? row[idxNpwp] : ''),
           pendidikan_terakhir:
             cleanCellStr(idxEdu >= 0 ? row[idxEdu] : '') || 'SMA/SMK',
-          divisi: resolveOfficialDivisi(cleanCellStr(idxDiv >= 0 ? row[idxDiv] : '')),
-          status: normalizeStatusRelawan(idxStatus >= 0 ? row[idxStatus] : 'Aktif'),
-          mulai_bekerja:
+          divisi_penugasan: resolveOfficialDivisi(cleanCellStr(idxDiv >= 0 ? row[idxDiv] : '')),
+          status_keaktifan: normalizeStatusRelawan(idxStatus >= 0 ? row[idxStatus] : 'Aktif'),
+          tanggal_mulai_bekerja:
             normalizeExcelDate(idxMulai >= 0 ? row[idxMulai] : '') ||
             new Date().toISOString().slice(0, 10),
           no_rekening_bni: digitsOnly(idxBni >= 0 ? row[idxBni] : ''),
@@ -570,7 +570,7 @@ export default function DataRelawanSppgPage() {
     let validNikKk = 0
 
     for (const r of relawanList) {
-      const st = normalizeStatusRelawan(r.status)
+      const st = normalizeStatusRelawan(r.status_keaktifan)
       if (st === 'Aktif') aktif += 1
       else cutiOrNonaktif += 1
 
@@ -597,13 +597,13 @@ export default function DataRelawanSppgPage() {
     const q = searchTerm.trim().toLowerCase()
     return relawanList
       .filter((r) => {
-        const st = normalizeStatusRelawan(r.status)
+        const st = normalizeStatusRelawan(r.status_keaktifan)
         if (statusFilter !== 'ALL' && st !== statusFilter) return false
-        if (divisiFilter !== 'ALL' && String(r.divisi || '') !== divisiFilter) {
+        if (divisiFilter !== 'ALL' && String(r.divisi_penugasan || '') !== divisiFilter) {
           return false
         }
         if (q) {
-          const hay = [r.nama_lengkap, r.nik, r.no_kk, r.no_hp, r.email, r.divisi]
+          const hay = [r.nama_lengkap, r.nik, r.no_kk, r.no_hp, r.email, r.divisi_penugasan]
             .filter(Boolean)
             .join(' ')
             .toLowerCase()
@@ -612,8 +612,8 @@ export default function DataRelawanSppgPage() {
         return true
       })
       .sort((a, b) => {
-        const ra = DIVISI_ORDER_MAP.get(String(a.divisi || '').toLowerCase()) ?? 99
-        const rb = DIVISI_ORDER_MAP.get(String(b.divisi || '').toLowerCase()) ?? 99
+        const ra = DIVISI_ORDER_MAP.get(String(a.divisi_penugasan || '').toLowerCase()) ?? 99
+        const rb = DIVISI_ORDER_MAP.get(String(b.divisi_penugasan || '').toLowerCase()) ?? 99
         if (ra !== rb) return ra - rb
         return (a.nama_lengkap || '').localeCompare(b.nama_lengkap || '')
       })
@@ -920,7 +920,7 @@ export default function DataRelawanSppgPage() {
               <tbody className="divide-y divide-slate-100">
                 {filteredList.map((item, idx) => {
                   const rec = normalizeRelawanRecord(item)
-                  const st = normalizeStatusRelawan(rec.status)
+                  const st = normalizeStatusRelawan(rec.status_keaktifan)
                   const nikOk = /^\d{16}$/.test(rec.nik)
                   const kkOk = /^\d{16}$/.test(rec.no_kk)
                   return (
@@ -971,7 +971,7 @@ export default function DataRelawanSppgPage() {
                       </td>
                       <td className="py-2.5 px-3">
                         <span className="inline-flex px-2.5 py-1 rounded-lg bg-blue-50 text-[#0F294A] border border-blue-200 font-bold text-[11px]">
-                          {rec.divisi || '-'}
+                          {rec.divisi_penugasan || '-'}
                         </span>
                       </td>
                       <td className="py-2.5 px-3">
@@ -1057,7 +1057,7 @@ export default function DataRelawanSppgPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {filteredList.map((item, idx) => {
             const rec = normalizeRelawanRecord(item)
-            const st = normalizeStatusRelawan(rec.status)
+            const st = normalizeStatusRelawan(rec.status_keaktifan)
             return (
               <div
                 key={item.id || `${rec.nik}-${idx}`}
@@ -1082,7 +1082,7 @@ export default function DataRelawanSppgPage() {
                           {rec.nama_lengkap}
                         </h3>
                         <span className="inline-flex mt-1 px-2 py-0.5 rounded-md bg-blue-50 text-[#0F294A] border border-blue-200 text-[11px] font-bold">
-                          {rec.divisi}
+                          {rec.divisi_penugasan}
                         </span>
                       </div>
                     </div>
@@ -1224,7 +1224,7 @@ export default function DataRelawanSppgPage() {
                     {detailItem.nama_lengkap}
                   </h2>
                   <p className="text-xs text-blue-700 font-bold">
-                    {detailItem.divisi} · {normalizeStatusRelawan(detailItem.status)}
+                    {detailItem.divisi_penugasan} · {normalizeStatusRelawan(detailItem.status_keaktifan)}
                   </p>
                   <p className="text-[11px] font-mono text-slate-500">
                     NIK: {detailItem.nik || '-'}
@@ -1284,7 +1284,7 @@ export default function DataRelawanSppgPage() {
                   <div className="sm:col-span-2">
                     <span className="text-slate-500 block">Alamat Domisili Lengkap</span>
                     <span className="font-semibold text-slate-900">
-                      {detailItem.alamat || '-'}
+                      {detailItem.alamat_domisili || '-'}
                     </span>
                   </div>
                   <div>
@@ -1323,7 +1323,7 @@ export default function DataRelawanSppgPage() {
                   </h3>
                   <div>
                     <span className="text-slate-500 block">Mulai Bekerja</span>
-                    <span className="font-bold">{formatDateIndo(detailItem.mulai_bekerja)}</span>
+                    <span className="font-bold">{formatDateIndo(detailItem.tanggal_mulai_bekerja)}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">No. Rekening BNI</span>
@@ -1384,7 +1384,7 @@ export default function DataRelawanSppgPage() {
                         <br />
                         KK: {row.biodata.no_kk || '-'}
                       </td>
-                      <td className="py-2 px-2">{row.biodata.divisi}</td>
+                      <td className="py-2 px-2">{row.biodata.divisi_penugasan}</td>
                       <td className="py-2 px-2">
                         {row.isValid ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">

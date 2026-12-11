@@ -433,13 +433,13 @@ export default function RelawanBiodataForm({
             </label>
             <textarea
               rows={3}
-              value={value.alamat}
-              onChange={(e) => updateField('alamat', e.target.value)}
+              value={value.alamat_domisili}
+              onChange={(e) => updateField('alamat_domisili', e.target.value)}
               placeholder="Jalan / Dusun, RT/RW, Desa/Kelurahan, Kecamatan, Kabupaten/Kota"
-              className={`${inputBase} resize-none ${fieldErrors.alamat ? errorBorder : normalBorder}`}
+              className={`${inputBase} resize-none ${fieldErrors.alamat_domisili ? errorBorder : normalBorder}`}
             />
-            {fieldErrors.alamat ? (
-              <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.alamat}</p>
+            {fieldErrors.alamat_domisili ? (
+              <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.alamat_domisili}</p>
             ) : null}
           </div>
 
@@ -583,9 +583,9 @@ export default function RelawanBiodataForm({
               1. Divisi Penugasan (19 Divisi Resmi SPPG) <span className="text-rose-500">*</span>
             </label>
             <select
-              value={value.divisi}
-              onChange={(e) => updateField('divisi', e.target.value)}
-              className={`${inputBase} font-semibold ${fieldErrors.divisi ? errorBorder : normalBorder}`}
+              value={value.divisi_penugasan}
+              onChange={(e) => updateField('divisi_penugasan', e.target.value)}
+              className={`${inputBase} font-semibold ${fieldErrors.divisi_penugasan ? errorBorder : normalBorder}`}
             >
               {DIVISI_RELAWAN_SPPG_19.map((div) => (
                 <option key={div} value={div}>
@@ -593,8 +593,8 @@ export default function RelawanBiodataForm({
                 </option>
               ))}
             </select>
-            {fieldErrors.divisi ? (
-              <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.divisi}</p>
+            {fieldErrors.divisi_penugasan ? (
+              <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.divisi_penugasan}</p>
             ) : null}
           </div>
 
@@ -606,7 +606,7 @@ export default function RelawanBiodataForm({
             <div className="grid grid-cols-3 gap-2">
               {STATUS_KEAKTIFAN_OPTIONS.map((st) => {
                 const active =
-                  (value.status === 'Non-Aktif' ? 'Nonaktif' : value.status) === st
+                  (value.status_keaktifan === 'Non-Aktif' ? 'Nonaktif' : value.status_keaktifan) === st
                 const activeClass =
                   st === 'Aktif'
                     ? 'bg-emerald-600 text-white border-emerald-600'
@@ -617,7 +617,7 @@ export default function RelawanBiodataForm({
                   <button
                     key={st}
                     type="button"
-                    onClick={() => updateField('status', st)}
+                    onClick={() => updateField('status_keaktifan', st)}
                     className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                       active
                         ? activeClass
@@ -638,13 +638,13 @@ export default function RelawanBiodataForm({
             </label>
             <input
               type="date"
-              value={value.mulai_bekerja}
-              onChange={(e) => updateField('mulai_bekerja', e.target.value)}
-              className={`${inputBase} ${fieldErrors.mulai_bekerja ? errorBorder : normalBorder}`}
+              value={value.tanggal_mulai_bekerja}
+              onChange={(e) => updateField('tanggal_mulai_bekerja', e.target.value)}
+              className={`${inputBase} ${fieldErrors.tanggal_mulai_bekerja ? errorBorder : normalBorder}`}
             />
-            {fieldErrors.mulai_bekerja ? (
+            {fieldErrors.tanggal_mulai_bekerja ? (
               <p className="text-[11px] text-rose-600 font-semibold mt-1">
-                {fieldErrors.mulai_bekerja}
+                {fieldErrors.tanggal_mulai_bekerja}
               </p>
             ) : null}
           </div>

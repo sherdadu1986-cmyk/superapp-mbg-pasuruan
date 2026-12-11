@@ -119,7 +119,7 @@ export default function DaftarRelawanMandiriPage() {
                     {submittedRecord.nama_lengkap}
                   </div>
                   <div className="inline-flex px-2.5 py-0.5 rounded-lg bg-blue-50 text-[#0F294A] border border-blue-200 text-[11px] font-bold">
-                    {submittedRecord.divisi}
+                    {submittedRecord.divisi_penugasan}
                   </div>
                   <div className="text-[11px] font-mono text-slate-500">
                     NIK: {submittedRecord.nik}
@@ -140,12 +140,12 @@ export default function DaftarRelawanMandiriPage() {
                 </div>
                 <div>
                   <span className="text-slate-500 block">Divisi Penugasan</span>
-                  <span className="font-bold text-blue-700">{submittedRecord.divisi}</span>
+                  <span className="font-bold text-blue-700">{submittedRecord.divisi_penugasan}</span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">Status &amp; Mulai Bekerja</span>
                   <span className="font-bold text-slate-900">
-                    {submittedRecord.status} · {submittedRecord.mulai_bekerja}
+                    {submittedRecord.status_keaktifan} · {submittedRecord.tanggal_mulai_bekerja}
                   </span>
                 </div>
                 <div>
@@ -164,7 +164,7 @@ export default function DaftarRelawanMandiriPage() {
                 </div>
                 <div>
                   <span className="text-slate-500 block">Alamat Domisili</span>
-                  <span className="font-semibold text-slate-800">{submittedRecord.alamat}</span>
+                  <span className="font-semibold text-slate-800">{submittedRecord.alamat_domisili}</span>
                 </div>
               </div>
             </div>
