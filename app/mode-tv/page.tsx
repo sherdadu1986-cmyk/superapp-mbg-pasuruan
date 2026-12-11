@@ -11,7 +11,7 @@ export default function ModeTvPage() {
 
   const handleClose = () => {
     if (typeof document !== 'undefined' && document.fullscreenElement) {
-      document.exitFullscreen().catch(() => { })
+      document.exitFullscreen().catch(() => {})
     }
     router.replace('/')
   }

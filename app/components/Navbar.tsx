@@ -1,21 +1,11 @@
 "use client"
 import React from 'react'
-import { Tv } from 'lucide-react'
 
 export interface NavbarProps {
   onOpenKiosk?: () => void
 }
 
-export function Navbar({ onOpenKiosk }: NavbarProps) {
-  const handleLaunchKiosk = () => {
-    if (typeof window !== 'undefined' && document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {})
-    }
-    if (onOpenKiosk) {
-      onOpenKiosk()
-    }
-  }
-
+export function Navbar(_props: NavbarProps) {
   return (
     <header className="no-print print:hidden bg-white/60 backdrop-blur-xl border-b border-white/50 h-16 px-4 lg:px-6 flex items-center justify-between sticky top-0 z-40 shadow-[0_4px_20px_0_rgba(31,38,135,0.04)]">
       {/* Left Header Logo */}
@@ -31,17 +21,6 @@ export function Navbar({ onOpenKiosk }: NavbarProps) {
 
       {/* Right Header Controls */}
       <div className="flex items-center gap-3">
-        {/* Kiosk Mode Trigger Button */}
-        <button
-          type="button"
-          onClick={handleLaunchKiosk}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 hover:bg-white/90 border border-white/80 backdrop-blur-md shadow-xs transition-all duration-300 text-slate-800 font-semibold text-xs cursor-pointer active:scale-95"
-          title="Buka Mode Presentasi TV Dinding"
-        >
-          <Tv size={15} className="text-blue-600 animate-pulse" />
-          <span>Mode Layar TV</span>
-        </button>
-
         {/* User Profile Badge */}
         <div className="flex items-center gap-2.5 bg-white/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/70 shadow-2xs">
           <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center border border-white/80 shadow-xs shrink-0">

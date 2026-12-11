@@ -1,7 +1,7 @@
 "use client"
 import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
   LayoutGrid, 
@@ -15,7 +15,6 @@ import {
   ChevronRight,
   Utensils,
   UtensilsCrossed,
-  Tv,
   PanelLeftClose,
   PanelLeftOpen,
   Camera,
@@ -24,11 +23,6 @@ import {
   PackageCheck,
   WalletCards
 } from 'lucide-react'
-import dynamic from 'next/dynamic'
-
-const KioskModeDisplay = dynamic(() => import('@/components/KioskModeDisplay'), {
-  ssr: false
-})
 
 interface SubMenuItem {
   name: string;
@@ -96,30 +90,11 @@ function BgnLogo({ compact = false }: { compact?: boolean }) {
 
 export default function AppLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const router = useRouter()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({})
-  const [isKioskOpen, setIsKioskOpen] = useState(false)
 
-  const handleExitKiosk = React.useCallback(() => {
-    if (typeof document !== 'undefined' && document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {})
-    }
-    setIsKioskOpen(false)
-    if (typeof window !== 'undefined') {
-      const hasTvQuery =
-        window.location.search.includes('mode=tv') ||
-        window.location.search.includes('kiosk=')
-      if (pathname !== '/' || hasTvQuery) {
-        router.replace('/')
-      }
-    } else if (pathname !== '/') {
-      router.replace('/')
-    }
-  }, [pathname, router])
-
-  // Load saved sidebar state preference from localStorage & reset kiosk overlay on route change
+  // Load saved sidebar state preference from localStorage
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedState = localStorage.getItem('mbg_sidebar_state')
@@ -458,27 +433,8 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
           </div>
         </div>
 
-        {/* Right Header: Kiosk Mode Trigger + User Profile Badge */}
+        {/* Right Header: User Profile Badge */}
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              if (isKioskOpen) {
-                handleExitKiosk()
-                return
-              }
-              if (typeof window !== 'undefined' && document.documentElement.requestFullscreen) {
-                document.documentElement.requestFullscreen().catch(() => {})
-              }
-              setIsKioskOpen(true)
-            }}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/70 hover:bg-white/90 border border-white/80 backdrop-blur-md shadow-xs transition-all duration-300 text-slate-800 font-semibold text-xs cursor-pointer active:scale-95"
-            title={isKioskOpen ? 'Keluar Mode Layar TV' : 'Buka Mode Presentasi TV Dinding'}
-          >
-            <Tv size={15} className="text-blue-600 animate-pulse" />
-            <span className="hidden sm:inline">Mode Layar TV</span>
-          </button>
-
           <div className="flex items-center gap-2.5 bg-white/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/70 shadow-2xs">
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold text-xs flex items-center justify-center border border-white/80 shadow-xs flex-shrink-0">
               AS
@@ -550,14 +506,6 @@ export default function AppLayoutWrapper({ children }: { children: React.ReactNo
           {children}
         </main>
       </div>
-
-      {/* Executive Kiosk TV Display Overlay Component (lazy mounted only when opened) */}
-      {isKioskOpen && (
-        <KioskModeDisplay
-          isOpen={isKioskOpen}
-          onClose={handleExitKiosk}
-        />
-      )}
     </div>
   )
 }

@@ -84,10 +84,38 @@ export interface TvDivisionReportStatus {
   latestTime: string | null
   reporterName: string | null
   reportCount: number
+  staffCount: number
+}
+
+export interface TvSchoolMatrixRow {
+  id: string
+  nama: string
+  rute: 'Kiri' | 'Kanan'
+  porsiKecil: number
+  porsiBesar: number
+  totalPorsi: number
+  bnbaValid: number
+  targetKuota: number
+  statusData: 'Lengkap' | 'Proses' | 'Belum'
+}
+
+export interface TvPosyanduMatrixRow {
+  id: string
+  nama: string
+  rute: 'Kiri' | 'Kanan'
+  balita: number
+  bumil: number
+  busui: number
+  totalPorsi: number
+  bnbaValid: number
+  targetKuota: number
+  completionPercent: number
 }
 
 export interface TvPenerimaanSummary {
   totalItemsToday: number
+  displayTotalItems: number
+  showingFallbackRecent: boolean
   uniqueSuppliersCount: number
   layakCount: number
   sortirOrReturCount: number
@@ -99,6 +127,8 @@ export interface TvPenerimaanSummary {
     supplier: string
     kondisi: string
     waktuTerima: string
+    tanggalTerima: string
+    tanggalLabel: string
   }>
 }
 
@@ -134,6 +164,8 @@ export interface TvPortionAndFleetSummary {
   sekolahValid100Points: number
   sekolahTotalPoints: number
   sekolahCompletionPercent: number
+  sekolahRows: TvSchoolMatrixRow[]
+  posyanduRows: TvPosyanduMatrixRow[]
 }
 
 export interface ModeTvSnapshot {
@@ -143,6 +175,8 @@ export interface ModeTvSnapshot {
   metrics: TvPortionAndFleetSummary
   divisionStatuses: TvDivisionReportStatus[]
   reportedDivisionsCount: number
+  totalActiveRelawan: number
+  managementRelawanCount: number
   latestVolunteerTime: string | null
   penerimaan: TvPenerimaanSummary
 }
@@ -558,6 +592,96 @@ export function computeTvPortionAndFleetMetrics(
   let sekolahValidBnbaTotal = 0
   let sekolahValid100Points = 0
   let sekolahTotalPoints = 0
+
+  const auditRowById = new Map(auditSummary.rows.map((r) => [r.groupId, r]))
+  const sekolahRows: TvSchoolMatrixRow[] = []
+  const posyanduAgg = new Map<string, TvPosyanduMatrixRow>()
+
+  const normalizePosyanduGroupName = (rawName: string): string => {
+    const cleaned = String(rawName || '')
+      .replace(/\s*[-–(]\s*(balita|bumil|busui|ibu\s*hamil|ibu\s*menyusui|3b)\s*\)?$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    return cleaned || rawName || 'Posyandu 3B'
+  }
+
+  activeKpm.forEach((item, idx) => {
+    const gId = item.id || item.kode || `kpm-${idx + 1}`
+    const auditRow = auditRowById.get(gId)
+    const rute = resolveKpmRoute(item, idx, activeKpm.length, distSettings)
+    const nama = String(item.nama || '-')
+    const jenisUpper = String(item.kategori || '').toUpperCase()
+    const namaUpper = nama.toUpperCase()
+    const isPosy =
+      jenisUpper.includes('3B') ||
+      jenisUpper.includes('POSYANDU') ||
+      namaUpper.includes('POSYANDU') ||
+      namaUpper.includes('DUSUN')
+
+    if (!isPosy) {
+      const breakdown = calculateKpmPortions(item)
+      const bnbaValid = auditRow?.validCount ?? 0
+      const targetKuota = auditRow?.targetKuota ?? breakdown.total
+      const statusData: TvSchoolMatrixRow['statusData'] =
+        (auditRow?.auditStatus === 'valid' || (targetKuota > 0 && bnbaValid >= targetKuota))
+          ? 'Lengkap'
+          : (auditRow?.bnbaTerinput || bnbaValid) > 0
+            ? 'Proses'
+            : 'Belum'
+
+      sekolahRows.push({
+        id: gId,
+        nama,
+        rute,
+        porsiKecil: breakdown.porsiKecil,
+        porsiBesar: breakdown.siswaBesar + breakdown.tendik,
+        totalPorsi: breakdown.total,
+        bnbaValid,
+        targetKuota,
+        statusData,
+      })
+    } else {
+      const pos = getPosyanduBreakdown(item)
+      const baseName = normalizePosyanduGroupName(nama)
+      const key = baseName.toUpperCase()
+      const existing = posyanduAgg.get(key)
+      const balitaVal = pos.balita > 0 ? pos.balita : (auditRow?.balitaInput ?? 0)
+      const bumilVal = pos.bumil > 0 ? pos.bumil : (auditRow?.bumilInput ?? 0)
+      const busuiVal = pos.busui > 0 ? pos.busui : (auditRow?.busuiInput ?? 0)
+      const bnbaValid = auditRow?.validCount ?? 0
+      const targetKuota = auditRow?.targetKuota ?? pos.total
+
+      if (existing) {
+        existing.balita += balitaVal
+        existing.bumil += bumilVal
+        existing.busui += busuiVal
+        existing.totalPorsi += pos.total
+        existing.bnbaValid += bnbaValid
+        existing.targetKuota += targetKuota
+        existing.completionPercent =
+          existing.targetKuota > 0
+            ? Math.min(100, Math.round((existing.bnbaValid / existing.targetKuota) * 100))
+            : 0
+      } else {
+        posyanduAgg.set(key, {
+          id: gId,
+          nama: baseName,
+          rute,
+          balita: balitaVal,
+          bumil: bumilVal,
+          busui: busuiVal,
+          totalPorsi: pos.total,
+          bnbaValid,
+          targetKuota,
+          completionPercent:
+            targetKuota > 0 ? Math.min(100, Math.round((bnbaValid / targetKuota) * 100)) : 0,
+        })
+      }
+    }
+  })
+
+  const posyanduRows = Array.from(posyanduAgg.values())
+
   for (const r of auditSummary.rows) {
     if (!r.is3B) {
       sekolahTotalPoints += 1
@@ -605,16 +729,70 @@ export function computeTvPortionAndFleetMetrics(
     sekolahValid100Points,
     sekolahTotalPoints,
     sekolahCompletionPercent,
+    sekolahRows,
+    posyanduRows,
   }
 }
 
+const RELAWAN_DIVISION_BUCKET_RULES: ReadonlyArray<{
+  shortLabel: string
+  keywords: string[]
+}> = [
+  { shortLabel: 'Persiapan', keywords: ['PERSIAPAN'] },
+  { shortLabel: 'Pengolahan', keywords: ['PENGOLAHAN', 'MASAK', 'KOKI'] },
+  { shortLabel: 'Pemorsian', keywords: ['PEMORSIAN', 'PACKING'] },
+  { shortLabel: 'Distribusi', keywords: ['DISTRIBUSI', 'DRIVER', 'HELPER'] },
+  { shortLabel: 'Cuci Ompreng', keywords: ['CUCI', 'OMPRENG'] },
+  { shortLabel: 'Kebersihan', keywords: ['KEBERSIHAN', 'SANITASI'] },
+  { shortLabel: 'Umum', keywords: ['KEAMANAN', 'UMUM'] },
+]
+
+const LEGACY_DUMMY_RELAWAN_NIKS = new Set([
+  '3514121508960001',
+  '3514122003920002',
+  '3514125211950003',
+  '3514121004980004',
+  '3514126507970005',
+  '3514121809930006',
+  '3514124505000007',
+  '3514121206910008',
+  '3514122508940009',
+])
+
 export function buildDivisionReportStatuses(
-  todayReports: LaporanRelawanRecord[]
+  todayReports: LaporanRelawanRecord[],
+  relawanRows: Array<{ nik?: string; divisi?: string; status?: string }> = []
 ): {
   divisionStatuses: TvDivisionReportStatus[]
   reportedDivisionsCount: number
+  totalActiveRelawan: number
+  managementRelawanCount: number
   latestVolunteerTime: string | null
 } {
+  const activeRelawan = relawanRows.filter((r) => {
+    if (r.nik && LEGACY_DUMMY_RELAWAN_NIKS.has(String(r.nik).trim())) return false
+    const st = String(r.status || 'Aktif').trim().toLowerCase()
+    return st !== 'non-aktif' && st !== 'nonaktif' && st !== 'cuti'
+  })
+
+  const staffCountByShortLabel = new Map<string, number>()
+  let managementRelawanCount = 0
+
+  for (const rel of activeRelawan) {
+    const divUpper = String(rel.divisi || '').toUpperCase()
+    const matched = RELAWAN_DIVISION_BUCKET_RULES.find((b) =>
+      b.keywords.some((kw) => divUpper.includes(kw))
+    )
+    if (matched) {
+      staffCountByShortLabel.set(
+        matched.shortLabel,
+        (staffCountByShortLabel.get(matched.shortLabel) || 0) + 1
+      )
+    } else {
+      managementRelawanCount += 1
+    }
+  }
+
   const sortedNewestFirst = [...todayReports].sort((a, b) =>
     String(b.created_at || '').localeCompare(String(a.created_at || ''))
   )
@@ -635,6 +813,7 @@ export function buildDivisionReportStatuses(
       latestTime: latest ? String(latest.waktu_laporan || '').slice(0, 5) || null : null,
       reporterName: latest ? String(latest.nama_relawan || '').trim() || null : null,
       reportCount: matches.length,
+      staffCount: staffCountByShortLabel.get(rule.shortLabel) || 0,
     }
   })
 
@@ -647,25 +826,45 @@ export function buildDivisionReportStatuses(
   return {
     divisionStatuses,
     reportedDivisionsCount,
+    totalActiveRelawan: activeRelawan.length,
+    managementRelawanCount,
     latestVolunteerTime,
   }
 }
 
+function formatShortIndoDate(isoDate: string, todayIso: string): string {
+  if (!isoDate) return '-'
+  if (isoDate === todayIso) return 'Hari Ini'
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return isoDate
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+  return `${Number(m[3])} ${months[Number(m[2]) - 1] || m[2]}`
+}
+
 export function buildPenerimaanSummary(
-  todayGoods: PenerimaanBarangRecord[]
+  recentGoods: PenerimaanBarangRecord[],
+  todayIso: string = getJakartaTodayIso()
 ): TvPenerimaanSummary {
-  const sorted = [...todayGoods].sort((a, b) =>
-    String(b.created_at || '').localeCompare(String(a.created_at || ''))
-  )
+  const sorted = [...recentGoods].sort((a, b) => {
+    const dA = String(a.tanggal_terima || '')
+    const dB = String(b.tanggal_terima || '')
+    if (dA !== dB) return dB.localeCompare(dA)
+    return String(b.created_at || '').localeCompare(String(a.created_at || ''))
+  })
+
+  const todayOnly = sorted.filter((r) => String(r.tanggal_terima || '').slice(0, 10) === todayIso)
+  const showingFallbackRecent = todayOnly.length === 0 && sorted.length > 0
+  const sourceRows = todayOnly.length > 0 ? todayOnly : sorted.slice(0, 5)
+
   const supplierSet = new Set(
-    sorted
+    sourceRows
       .map((r) => String(r.supplier || '').trim().toUpperCase())
       .filter((s) => s && s !== '-')
   )
 
   let layakCount = 0
   let sortirOrReturCount = 0
-  for (const r of sorted) {
+  for (const r of sourceRows) {
     const k = String(r.kondisi || '').toLowerCase()
     if (k.includes('layak') || k.includes('segar')) {
       if (k.includes('kurang')) sortirOrReturCount += 1
@@ -678,19 +877,26 @@ export function buildPenerimaanSummary(
   }
 
   return {
-    totalItemsToday: sorted.length,
+    totalItemsToday: todayOnly.length,
+    displayTotalItems: sourceRows.length,
+    showingFallbackRecent,
     uniqueSuppliersCount: supplierSet.size,
     layakCount,
     sortirOrReturCount,
-    latestItems: sorted.slice(0, 4).map((r) => ({
-      id: r.id,
-      namaBarang: r.nama_barang || '-',
-      jumlah: Number(r.jumlah || 0),
-      satuan: r.satuan || 'kg',
-      supplier: r.supplier || '-',
-      kondisi: r.kondisi || 'Layak / Segar',
-      waktuTerima: String(r.waktu_terima || '').slice(0, 5),
-    })),
+    latestItems: sourceRows.slice(0, 5).map((r) => {
+      const tgl = String(r.tanggal_terima || '').slice(0, 10)
+      return {
+        id: r.id,
+        namaBarang: r.nama_barang || '-',
+        jumlah: Number(r.jumlah || 0),
+        satuan: r.satuan || 'kg',
+        supplier: r.supplier || '-',
+        kondisi: r.kondisi || 'Layak / Segar',
+        waktuTerima: String(r.waktu_terima || '').slice(0, 5),
+        tanggalTerima: tgl,
+        tanggalLabel: formatShortIndoDate(tgl, todayIso),
+      }
+    }),
   }
 }
 
@@ -731,6 +937,7 @@ export async function fetchModeTvSnapshot(options?: {
     arsipMenuRes,
     laporanRes,
     penerimaanRes,
+    relawanRes,
   ] = await Promise.all([
     client
       .from('kelompok_penerima_manfaat')
@@ -758,9 +965,13 @@ export async function fetchModeTvSnapshot(options?: {
     client
       .from('penerimaan_barang')
       .select('*')
-      .eq('tanggal_terima', todayIso)
+      .order('tanggal_terima', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(100),
+      .limit(50),
+    client
+      .from('relawan_sppg')
+      .select('nik, divisi, status')
+      .limit(200),
   ])
 
   const kpmList = (kpmRes.data || []) as KelompokPenerimaManfaat[]
@@ -768,12 +979,18 @@ export async function fetchModeTvSnapshot(options?: {
   const arsipRow = (arsipMenuRes.data?.[0] || null) as ArsipMenuGiziRecord | null
   const laporanRows = (laporanRes.data || []) as LaporanRelawanRecord[]
   const penerimaanRows = (penerimaanRes.data || []) as PenerimaanBarangRecord[]
+  const relawanRows = (relawanRes.data || []) as Array<{ nik?: string; divisi?: string; status?: string }>
 
   const menuToday = buildTvMenuToday(todayIso, menuHarianRow, arsipRow)
   const metrics = computeTvPortionAndFleetMetrics(kpmList, bnbaRows, options)
-  const { divisionStatuses, reportedDivisionsCount, latestVolunteerTime } =
-    buildDivisionReportStatuses(laporanRows)
-  const penerimaan = buildPenerimaanSummary(penerimaanRows)
+  const {
+    divisionStatuses,
+    reportedDivisionsCount,
+    totalActiveRelawan,
+    managementRelawanCount,
+    latestVolunteerTime,
+  } = buildDivisionReportStatuses(laporanRows, relawanRows)
+  const penerimaan = buildPenerimaanSummary(penerimaanRows, todayIso)
 
   return {
     todayIso,
@@ -782,6 +999,8 @@ export async function fetchModeTvSnapshot(options?: {
     metrics,
     divisionStatuses,
     reportedDivisionsCount,
+    totalActiveRelawan,
+    managementRelawanCount,
     latestVolunteerTime,
     penerimaan,
   }
