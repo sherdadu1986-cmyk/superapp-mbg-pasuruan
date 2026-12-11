@@ -19,9 +19,11 @@ import {
   formatNamaKapitalRapi,
   getSectionCompletionStats,
   GOLONGAN_DARAH_OPTIONS,
+  isValidRelawanEmail,
   isValidRelawanPhotoUrl,
   JENIS_KELAMIN_OPTIONS,
   PENDIDIKAN_TERAKHIR_OPTIONS,
+  RELAWAN_EMAIL_ERROR,
   STANDARD_PENDIDIKAN_OPTIONS,
   STATUS_KEAKTIFAN_OPTIONS,
   STATUS_PERKAWINAN_OPTIONS,
@@ -71,6 +73,9 @@ export default function RelawanBiodataForm({
   const cleanNik = digitsOnly(value.nik)
   const cleanKk = digitsOnly(value.no_kk)
   const cleanBni = digitsOnly(value.no_rekening_bni)
+  const cleanEmail = String(value.email || '').trim().toLowerCase()
+  const isEmailValid = isValidRelawanEmail(cleanEmail)
+  const emailInlineError = fieldErrors.email || (!isEmailValid ? RELAWAN_EMAIL_ERROR : null)
   const hasPhotoReady = Boolean(photoFile || isValidRelawanPhotoUrl(value.foto_url))
 
   useEffect(() => {
@@ -187,6 +192,7 @@ export default function RelawanBiodataForm({
       nik: digitsOnly(value.nik),
       no_kk: digitsOnly(value.no_kk),
       nama_ibu_kandung: formatNamaKapitalRapi(value.nama_ibu_kandung),
+      email: String(value.email || '').trim().toLowerCase(),
       no_hp: digitsOnly(value.no_hp),
       kode_pos: digitsOnly(value.kode_pos),
       pendidikan_terakhir: value.pendidikan_terakhir.trim().replace(/\s+/g, ' '),
@@ -462,18 +468,27 @@ export default function RelawanBiodataForm({
           {/* 8. Alamat Email */}
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              8. Alamat Email <span className="text-slate-400 font-normal">(Opsional)</span>
+              8. Alamat Email <span className="text-rose-500">*</span>
             </label>
             <input
               type="email"
+              required
               value={value.email}
               onChange={(e) => updateField('email', e.target.value)}
-              placeholder="nama@gmail.com"
-              className={`${inputBase} ${fieldErrors.email ? errorBorder : normalBorder}`}
+              onBlur={() => updateField('email', value.email.trim().toLowerCase())}
+              placeholder="Contoh: nama.relawan@gmail.com"
+              className={`${inputBase} ${emailInlineError ? errorBorder : normalBorder}`}
             />
-            {fieldErrors.email ? (
-              <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.email}</p>
-            ) : null}
+            {emailInlineError ? (
+              <p className="text-[11px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                <AlertCircle size={12} className="shrink-0" />
+                <span>{emailInlineError}</span>
+              </p>
+            ) : (
+              <p className="text-[11px] text-emerald-600 font-semibold mt-1 flex items-center gap-1">
+                <CheckCircle2 size={12} /> Format email valid
+              </p>
+            )}
           </div>
 
           {/* 9. Nomor HP / WhatsApp */}
@@ -840,7 +855,8 @@ export default function RelawanBiodataForm({
             submitting ||
             uploadingAtSubmit ||
             Boolean(duplicateNikName) ||
-            !hasPhotoReady
+            !hasPhotoReady ||
+            !isEmailValid
           }
           className={`${
             mode === 'self-service' ? 'w-full' : 'w-full sm:w-auto'
@@ -858,6 +874,8 @@ export default function RelawanBiodataForm({
             </>
           ) : !hasPhotoReady ? (
             <span>Lengkapi Pas Foto &amp; Data Wajib untuk Mengirim</span>
+          ) : !isEmailValid ? (
+            <span>Lengkapi Alamat Email Aktif untuk Mengirim</span>
           ) : (
             <>
               <Save size={16} />

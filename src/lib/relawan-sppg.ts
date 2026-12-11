@@ -150,7 +150,7 @@ export function normalizeRelawanRecord(raw: any): RelawanBiodata {
     tempat_lahir: String(raw?.tempat_lahir || ''),
     tanggal_lahir: raw?.tanggal_lahir ? String(raw.tanggal_lahir).slice(0, 10) : '',
     nama_ibu_kandung: String(raw?.nama_ibu_kandung || ''),
-    email: String(raw?.email || ''),
+    email: String(raw?.email || '').trim().toLowerCase(),
     no_hp: digitsOnly(raw?.no_hp),
     alamat_domisili: String(raw?.alamat_domisili ?? raw?.alamat ?? ''),
     kode_pos: digitsOnly(raw?.kode_pos),
@@ -168,6 +168,13 @@ export function normalizeRelawanRecord(raw: any): RelawanBiodata {
     foto_url: raw?.foto_url ? String(raw.foto_url).trim() : '',
     created_at: raw?.created_at ? String(raw.created_at) : undefined,
   }
+}
+
+export const RELAWAN_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const RELAWAN_EMAIL_ERROR = 'Alamat Email aktif wajib diisi dengan format yang benar'
+
+export function isValidRelawanEmail(email?: string | null): boolean {
+  return RELAWAN_EMAIL_REGEX.test(String(email || '').trim())
 }
 
 export function isValidRelawanPhotoUrl(url?: string | null): boolean {
@@ -217,8 +224,9 @@ export function validateRelawanFieldErrors(
     errors.nama_ibu_kandung = 'Nama ibu kandung wajib diisi'
   }
 
-  if (data.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) {
-    errors.email = 'Format email tidak valid'
+  const cleanEmail = String(data.email || '').trim().toLowerCase()
+  if (!isValidRelawanEmail(cleanEmail)) {
+    errors.email = RELAWAN_EMAIL_ERROR
   }
 
   const cleanHp = digitsOnly(data.no_hp)
@@ -274,6 +282,7 @@ export function getSectionCompletionStats(
     Boolean(data.tempat_lahir.trim()) &&
     /^\d{4}-\d{2}-\d{2}$/.test(data.tanggal_lahir) &&
     Boolean(data.nama_ibu_kandung.trim()) &&
+    isValidRelawanEmail(data.email) &&
     /^(08|628)\d{7,13}$/.test(digitsOnly(data.no_hp))
 
   const partBDone =
@@ -376,7 +385,7 @@ export interface RelawanSupabasePayload {
   tempat_lahir: string | null
   tanggal_lahir: string | null
   nama_ibu_kandung: string | null
-  email: string | null
+  email: string
   no_hp: string | null
   alamat_domisili: string | null
   kode_pos: string | null
@@ -397,7 +406,7 @@ export interface RelawanSupabasePayload {
 export function buildRelawanSupabasePayload(
   item: Partial<RelawanBiodata> & Record<string, any>
 ): RelawanSupabasePayload {
-  const emailTrim = String(item.email || '').trim()
+  const emailTrim = String(item.email || '').trim().toLowerCase()
   const kodePosTrim = digitsOnly(item.kode_pos)
   const golDarahTrim = String(item.golongan_darah || '').trim()
   const npwpTrim = String(item.npwp || '').trim()
@@ -418,7 +427,7 @@ export function buildRelawanSupabasePayload(
     nama_ibu_kandung: item.nama_ibu_kandung
       ? formatNamaKapitalRapi(item.nama_ibu_kandung)
       : null,
-    email: emailTrim || null,
+    email: emailTrim,
     no_hp: digitsOnly(item.no_hp) || null,
     alamat_domisili: String(rawAlamat).trim() || null,
     kode_pos: kodePosTrim || null,

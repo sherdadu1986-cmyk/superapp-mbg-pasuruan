@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import {
   buildRelawanSupabasePayload,
   clearLegacyRelawanLocalStorage,
+  isValidRelawanEmail,
   isValidRelawanPhotoUrl,
   normalizeRelawanRecord,
   type RelawanBiodata,
@@ -1292,6 +1293,10 @@ export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<Relaw
     throw new Error(
       'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.'
     )
+  }
+
+  if (!isValidRelawanEmail(payload.email)) {
+    throw new Error('Alamat Email aktif wajib diisi dengan format yang benar.')
   }
 
   let dbData: any = null

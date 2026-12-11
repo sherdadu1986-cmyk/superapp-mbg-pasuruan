@@ -153,6 +153,10 @@ export default function DaftarRelawanMandiriPage() {
                   <span className="font-mono font-bold text-slate-900">{submittedRecord.no_hp}</span>
                 </div>
                 <div>
+                  <span className="text-slate-500 block">Alamat Email</span>
+                  <span className="font-semibold text-slate-900 break-all">{submittedRecord.email}</span>
+                </div>
+                <div>
                   <span className="text-slate-500 block">Pendidikan Terakhir</span>
                   <span className="font-bold text-slate-900">{submittedRecord.pendidikan_terakhir}</span>
                 </div>

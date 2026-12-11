@@ -491,7 +491,7 @@ export default function DataRelawanSppgPage() {
           nama_ibu_kandung: formatNamaKapitalRapi(
             cleanCellStr(idxIbu >= 0 ? row[idxIbu] : '') || '-'
           ),
-          email: cleanCellStr(idxEmail >= 0 ? row[idxEmail] : ''),
+          email: cleanCellStr(idxEmail >= 0 ? row[idxEmail] : '').toLowerCase(),
           no_hp: digitsOnly(idxHp >= 0 ? row[idxHp] : ''),
           alamat_domisili: cleanCellStr(idxAlamat >= 0 ? row[idxAlamat] : ''),
           kode_pos: digitsOnly(idxPos >= 0 ? row[idxPos] : ''),
