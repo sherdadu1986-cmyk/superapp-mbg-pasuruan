@@ -19,6 +19,7 @@ import {
   formatNamaKapitalRapi,
   getSectionCompletionStats,
   GOLONGAN_DARAH_OPTIONS,
+  isValidRelawanPhotoUrl,
   JENIS_KELAMIN_OPTIONS,
   PENDIDIKAN_TERAKHIR_OPTIONS,
   STANDARD_PENDIDIKAN_OPTIONS,
@@ -27,6 +28,7 @@ import {
   validateRelawanFieldErrors,
   type RelawanBiodata,
 } from '@/lib/relawan-sppg'
+import { uploadRelawanProfilePhotoStrict } from '@/lib/relawan-photo'
 import RelawanPhotoUploader from '@/components/relawan/RelawanPhotoUploader'
 
 const STANDARD_EDU_SET = new Set<string>(STANDARD_PENDIDIKAN_OPTIONS)
@@ -58,6 +60,8 @@ export default function RelawanBiodataForm({
   const [showErrors, setShowErrors] = useState(false)
   const [duplicateNikName, setDuplicateNikName] = useState<string | null>(null)
   const [checkingNik, setCheckingNik] = useState(false)
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [uploadingAtSubmit, setUploadingAtSubmit] = useState(false)
   const [isLainnyaEdu, setIsLainnyaEdu] = useState<boolean>(() => {
     const trimmed = String(value.pendidikan_terakhir || '').trim()
     return Boolean(trimmed) && !STANDARD_EDU_SET.has(trimmed)
@@ -67,6 +71,17 @@ export default function RelawanBiodataForm({
   const cleanNik = digitsOnly(value.nik)
   const cleanKk = digitsOnly(value.no_kk)
   const cleanBni = digitsOnly(value.no_rekening_bni)
+  const hasPhotoReady = Boolean(photoFile || isValidRelawanPhotoUrl(value.foto_url))
+
+  useEffect(() => {
+    if (!value.foto_url) {
+      // keep photoFile if user selected a pending local file, only clear on editing target switch
+    }
+  }, [value.foto_url])
+
+  useEffect(() => {
+    setPhotoFile(null)
+  }, [editingId])
 
   // Sync Lainnya state automatically when editing existing record with custom education
   useEffect(() => {
@@ -100,7 +115,10 @@ export default function RelawanBiodataForm({
     }
   }, [cleanNik, editingId])
 
-  const completion = useMemo(() => getSectionCompletionStats(value), [value])
+  const completion = useMemo(
+    () => getSectionCompletionStats(value, { hasPendingPhotoFile: Boolean(photoFile) }),
+    [value, photoFile]
+  )
 
   const updateField = <K extends keyof RelawanBiodata>(key: K, val: RelawanBiodata[K]) => {
     onChange({ ...value, [key]: val })
@@ -116,7 +134,45 @@ export default function RelawanBiodataForm({
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    // Final duplicate check right before submit
+    // 1. Strict Fail-Fast Photo Check & Mandatory Upload BEFORE insert/update
+    let finalFotoUrl = String(value.foto_url || '').trim()
+    if (!isValidRelawanPhotoUrl(finalFotoUrl)) {
+      if (!photoFile) {
+        const msg = 'Wajib mengunggah Pas Foto / Foto Profil sebelum mengirim formulir.'
+        setFieldErrors((prev) => ({ ...prev, foto_url: msg }))
+        setShowErrors(true)
+        photoContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        photoContainerRef.current?.focus()
+        return
+      }
+
+      setUploadingAtSubmit(true)
+      try {
+        const uploadRes = await uploadRelawanProfilePhotoStrict(photoFile, cleanNik)
+        if (!uploadRes.success || !isValidRelawanPhotoUrl(uploadRes.url)) {
+          const errText =
+            'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.'
+          setFieldErrors((prev) => ({ ...prev, foto_url: errText }))
+          setShowErrors(true)
+          photoContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          photoContainerRef.current?.focus()
+          return
+        }
+        finalFotoUrl = uploadRes.url
+      } catch {
+        const errText =
+          'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.'
+        setFieldErrors((prev) => ({ ...prev, foto_url: errText }))
+        setShowErrors(true)
+        photoContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        photoContainerRef.current?.focus()
+        return
+      } finally {
+        setUploadingAtSubmit(false)
+      }
+    }
+
+    // 2. Final duplicate check right before submit
     let dupName = duplicateNikName
     if (/^\d{16}$/.test(cleanNik)) {
       const check = await checkDuplicateRelawanNik(cleanNik, editingId)
@@ -126,6 +182,7 @@ export default function RelawanBiodataForm({
 
     const formatted: RelawanBiodata = {
       ...value,
+      foto_url: finalFotoUrl,
       nama_lengkap: formatNamaKapitalRapi(value.nama_lengkap),
       nik: digitsOnly(value.nik),
       no_kk: digitsOnly(value.no_kk),
@@ -219,8 +276,12 @@ export default function RelawanBiodataForm({
 
         <RelawanPhotoUploader
           fotoUrl={value.foto_url}
+          photoFile={photoFile}
           nik={value.nik}
-          onChangeUrl={(nextUrl) => updateField('foto_url', nextUrl)}
+          onPhotoChange={(nextUrl, nextFile) => {
+            setPhotoFile(nextFile)
+            updateField('foto_url', nextUrl)
+          }}
           validationError={fieldErrors.foto_url || null}
           containerRef={photoContainerRef}
         />
@@ -775,16 +836,28 @@ export default function RelawanBiodataForm({
         ) : null}
         <button
           type="submit"
-          disabled={submitting || Boolean(duplicateNikName)}
+          disabled={
+            submitting ||
+            uploadingAtSubmit ||
+            Boolean(duplicateNikName) ||
+            !hasPhotoReady
+          }
           className={`${
             mode === 'self-service' ? 'w-full' : 'w-full sm:w-auto'
-          } inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#0F294A] hover:bg-slate-800 disabled:opacity-55 text-white text-sm font-extrabold shadow-sm transition-colors cursor-pointer`}
+          } inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#0F294A] hover:bg-slate-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed text-white text-sm font-extrabold shadow-sm transition-colors cursor-pointer`}
         >
-          {submitting ? (
+          {uploadingAtSubmit ? (
+            <>
+              <Loader2 size={16} className="animate-spin" />
+              <span>Mengunggah Pas Foto...</span>
+            </>
+          ) : submitting ? (
             <>
               <Loader2 size={16} className="animate-spin" />
               <span>Menyimpan Biodata...</span>
             </>
+          ) : !hasPhotoReady ? (
+            <span>Lengkapi Pas Foto &amp; Data Wajib untuk Mengirim</span>
           ) : (
             <>
               <Save size={16} />

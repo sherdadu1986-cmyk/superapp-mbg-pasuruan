@@ -170,14 +170,19 @@ export function normalizeRelawanRecord(raw: any): RelawanBiodata {
   }
 }
 
+export function isValidRelawanPhotoUrl(url?: string | null): boolean {
+  const s = String(url || '').trim()
+  return /^https?:\/\//i.test(s)
+}
+
 export function validateRelawanFieldErrors(
   data: RelawanBiodata,
   options?: { duplicateNikName?: string | null }
 ): Record<string, string> {
   const errors: Record<string, string> = {}
 
-  if (!data.foto_url || !data.foto_url.trim()) {
-    errors.foto_url = 'Pas Foto / Foto Profil wajib diunggah terlebih dahulu'
+  if (!isValidRelawanPhotoUrl(data.foto_url)) {
+    errors.foto_url = 'Wajib mengunggah Pas Foto / Foto Profil sebelum mengirim formulir.'
   }
 
   if (!data.nama_lengkap.trim() || data.nama_lengkap.trim().length < 2) {
@@ -254,9 +259,14 @@ export function validateRelawanFieldErrors(
   return errors
 }
 
-export function getSectionCompletionStats(data: RelawanBiodata) {
+export function getSectionCompletionStats(
+  data: RelawanBiodata,
+  options?: { hasPendingPhotoFile?: boolean }
+) {
+  const hasPhoto =
+    isValidRelawanPhotoUrl(data.foto_url) || Boolean(options?.hasPendingPhotoFile)
   const partADone =
-    Boolean(data.foto_url && data.foto_url.trim()) &&
+    hasPhoto &&
     Boolean(data.nama_lengkap.trim()) &&
     /^\d{16}$/.test(digitsOnly(data.nik)) &&
     /^\d{16}$/.test(digitsOnly(data.no_kk)) &&

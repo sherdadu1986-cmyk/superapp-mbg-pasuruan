@@ -13,13 +13,14 @@ export interface CompressedRelawanPhoto {
   sizeKB: number
 }
 
-export interface UploadRelawanPhotoResult {
+export interface StrictUploadRelawanPhotoResult {
+  success: boolean
   url: string
-  uploadedToStorage: boolean
+  previewDataUrl: string
   sizeKB: number
   width: number
   height: number
-  warningMessage?: string
+  errorMessage?: string
 }
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
@@ -67,7 +68,6 @@ export async function compressRelawanProfilePhoto(
       throw new Error('Browser tidak mendukung HTML5 Canvas')
     }
 
-    // White background ensures transparent PNG converts cleanly to JPEG
     ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, width, height)
     ctx.drawImage(img, 0, 0, width, height)
@@ -92,10 +92,14 @@ export async function compressRelawanProfilePhoto(
   }
 }
 
-export async function uploadRelawanProfilePhoto(
+/**
+ * Strict fail-fast upload to Supabase Storage `foto-relawan`.
+ * Never falls back to base64 dataUrl or null URL.
+ */
+export async function uploadRelawanProfilePhotoStrict(
   file: File,
   nik?: string
-): Promise<UploadRelawanPhotoResult> {
+): Promise<StrictUploadRelawanPhotoResult> {
   const compressed = await compressRelawanProfilePhoto(file)
   const cleanNik = digitsOnly(nik) || 'relawan'
   const filePath = `${cleanNik}-${Date.now()}.jpg`
@@ -111,12 +115,14 @@ export async function uploadRelawanProfilePhoto(
 
     if (uploadError) {
       return {
-        url: compressed.dataUrl,
-        uploadedToStorage: false,
+        success: false,
+        url: '',
+        previewDataUrl: compressed.dataUrl,
         sizeKB: compressed.sizeKB,
         width: compressed.width,
         height: compressed.height,
-        warningMessage: `Bucket Supabase "${FOTO_RELAWAN_BUCKET}" belum siap (${uploadError.message}). Foto tetap disimpan terkompresi (${compressed.sizeKB} KB).`,
+        errorMessage:
+          'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.',
       }
     }
 
@@ -124,23 +130,38 @@ export async function uploadRelawanProfilePhoto(
       .from(FOTO_RELAWAN_BUCKET)
       .getPublicUrl(filePath)
 
-    const publicUrl = pub?.publicUrl || compressed.dataUrl
+    const publicUrl = String(pub?.publicUrl || '').trim()
+    if (!publicUrl || !/^https?:\/\//i.test(publicUrl)) {
+      return {
+        success: false,
+        url: '',
+        previewDataUrl: compressed.dataUrl,
+        sizeKB: compressed.sizeKB,
+        width: compressed.width,
+        height: compressed.height,
+        errorMessage:
+          'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.',
+      }
+    }
 
     return {
+      success: true,
       url: publicUrl,
-      uploadedToStorage: Boolean(pub?.publicUrl),
+      previewDataUrl: compressed.dataUrl,
       sizeKB: compressed.sizeKB,
       width: compressed.width,
       height: compressed.height,
     }
-  } catch (err: any) {
+  } catch {
     return {
-      url: compressed.dataUrl,
-      uploadedToStorage: false,
+      success: false,
+      url: '',
+      previewDataUrl: compressed.dataUrl,
       sizeKB: compressed.sizeKB,
       width: compressed.width,
       height: compressed.height,
-      warningMessage: err?.message || 'Gagal mengunggah foto ke cloud',
+      errorMessage:
+        'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.',
     }
   }
 }

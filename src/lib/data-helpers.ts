@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import {
   buildRelawanSupabasePayload,
   clearLegacyRelawanLocalStorage,
+  isValidRelawanPhotoUrl,
   normalizeRelawanRecord,
   type RelawanBiodata,
 } from './relawan-sppg'
@@ -1286,6 +1287,12 @@ export async function saveRelawanSppg(item: Partial<RelawanSppg>): Promise<Relaw
   const isEdit = !!(item.id && uuidRegex.test(item.id))
 
   const payload = buildRelawanSupabasePayload(item)
+
+  if (!isValidRelawanPhotoUrl(payload.foto_url)) {
+    throw new Error(
+      'Gagal mengunggah pas foto. Periksa koneksi internet Anda lalu coba unggah ulang foto sebelum mengirim data.'
+    )
+  }
 
   let dbData: any = null
   let dbError: any = null
