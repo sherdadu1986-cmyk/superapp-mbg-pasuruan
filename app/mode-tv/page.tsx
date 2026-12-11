@@ -18,7 +18,7 @@ export default function ModeTvPage() {
   }
 
   return (
-    <div className="fixed inset-0 w-screen h-screen overflow-hidden bg-slate-950 z-50">
+    <div className="fixed inset-0 w-screen h-screen overflow-hidden bg-slate-100 z-50">
       <KioskModeDisplay
         isOpen={true}
         onClose={handleClose}
