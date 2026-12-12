@@ -868,9 +868,12 @@ export async function fetchMenuHariIniDB(): Promise<MenuHarianDB | null> {
       .select('*')
       .eq('tanggal', todayDateStr)
       .order('created_at', { ascending: false })
-      .limit(1)
-    if (!error && data && data.length > 0) {
-      const record = { ...data[0] }
+      .limit(5)
+    const publishedRows = (data || []).filter(
+      (r: any) => String(r?.status || '').toLowerCase() !== 'draft'
+    )
+    if (!error && publishedRows.length > 0) {
+      const record = { ...publishedRows[0] }
       if (typeof window !== 'undefined') {
         const localRaw = localStorage.getItem('sppg_menu_hari_ini')
         if (localRaw) {
@@ -900,7 +903,9 @@ export async function fetchMenuHariIniDB(): Promise<MenuHarianDB | null> {
     console.warn('fetchMenuHariIniDB notice:', err)
   }
   const history = await fetchMenuHistoryDB()
-  const todayMenu = history.find(m => m.tanggal === todayDateStr)
+  const todayMenu = history.find(
+    (m) => m.tanggal === todayDateStr && String(m.status || '').toLowerCase() !== 'draft'
+  )
   return todayMenu || null
 }
 

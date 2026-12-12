@@ -16,11 +16,15 @@ CREATE TABLE IF NOT EXISTS public.arsip_menu_gizi (
   items JSONB NOT NULL DEFAULT '[]'::jsonb,
   porsi_kecil JSONB NOT NULL DEFAULT '{}'::jsonb,
   porsi_besar JSONB NOT NULL DEFAULT '{}'::jsonb,
-  poster_url TEXT NOT NULL,
-  caption_wa TEXT
+  poster_url TEXT NOT NULL DEFAULT '',
+  caption_wa TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'published',
+  draft_payload JSONB DEFAULT NULL
 );
 
 -- Indexes for sorting & today lookup
+CREATE INDEX IF NOT EXISTS idx_arsip_menu_gizi_status
+  ON public.arsip_menu_gizi(status);
 CREATE INDEX IF NOT EXISTS idx_arsip_menu_gizi_tanggal
   ON public.arsip_menu_gizi(tanggal_menu DESC);
 

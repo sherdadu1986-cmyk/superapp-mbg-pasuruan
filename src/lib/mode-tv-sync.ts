@@ -215,25 +215,34 @@ export function buildTvMenuToday(
   menuHarianRow: MenuHarianDB | null,
   arsipRow: ArsipMenuGiziRecord | null
 ): TvTodayMenuData | null {
-  if (!menuHarianRow && !arsipRow) return null
+  const effectiveMenuHarian =
+    menuHarianRow && String(menuHarianRow.status || '').toLowerCase() !== 'draft'
+      ? menuHarianRow
+      : null
+  const effectiveArsip =
+    arsipRow && String(arsipRow.status || 'published').toLowerCase() !== 'draft'
+      ? arsipRow
+      : null
 
-  const menuHarianTs = menuHarianRow?.created_at
-    ? new Date(menuHarianRow.created_at).getTime()
+  if (!effectiveMenuHarian && !effectiveArsip) return null
+
+  const menuHarianTs = effectiveMenuHarian?.created_at
+    ? new Date(effectiveMenuHarian.created_at).getTime()
     : 0
-  const arsipTs = arsipRow?.updated_at
-    ? new Date(arsipRow.updated_at).getTime()
-    : arsipRow?.created_at
-      ? new Date(arsipRow.created_at).getTime()
+  const arsipTs = effectiveArsip?.updated_at
+    ? new Date(effectiveArsip.updated_at).getTime()
+    : effectiveArsip?.created_at
+      ? new Date(effectiveArsip.created_at).getTime()
       : 0
 
-  const useArsipPrimary = Boolean(arsipRow) && (!menuHarianRow || arsipTs >= menuHarianTs)
+  const useArsipPrimary = Boolean(effectiveArsip) && (!effectiveMenuHarian || arsipTs >= menuHarianTs)
 
-  const arsipItems = Array.isArray(arsipRow?.items)
-    ? arsipRow!.items.map((x) => String(x).trim()).filter((x) => x && x !== '-')
+  const arsipItems = Array.isArray(effectiveArsip?.items)
+    ? effectiveArsip!.items.map((x) => String(x).trim()).filter((x) => x && x !== '-')
     : []
-  const dbMenuItems = Array.isArray(menuHarianRow?.menu_items)
-    ? menuHarianRow!.menu_items.map((x) => String(x).trim()).filter((x) => x && x !== '-')
-    : String(menuHarianRow?.deskripsi_komponen || '')
+  const dbMenuItems = Array.isArray(effectiveMenuHarian?.menu_items)
+    ? effectiveMenuHarian!.menu_items.map((x) => String(x).trim()).filter((x) => x && x !== '-')
+    : String(effectiveMenuHarian?.deskripsi_komponen || '')
         .split(/[,;\n]+/)
         .map((x) => x.trim())
         .filter((x) => x && x !== '-')
@@ -248,83 +257,83 @@ export function buildTvMenuToday(
         : dbMenuItems
 
   const rawTitle =
-    String(menuHarianRow?.nama_menu || '').trim() ||
+    String(effectiveMenuHarian?.nama_menu || '').trim() ||
     (combinedItems.length > 0 ? combinedItems.slice(0, 3).join(', ') : 'Menu Bergizi Gratis Hari Ini')
 
-  const porsiKecilFromArsip: TvNutritionMetrics | null = arsipRow?.porsi_kecil
+  const porsiKecilFromArsip: TvNutritionMetrics | null = effectiveArsip?.porsi_kecil
     ? {
-        kalori: cleanNumericString(arsipRow.porsi_kecil.energi),
-        protein: cleanNumericString(arsipRow.porsi_kecil.protein),
-        lemak: cleanNumericString(arsipRow.porsi_kecil.lemak),
-        karbohidrat: cleanNumericString(arsipRow.porsi_kecil.karbohidrat),
-        serat: cleanNumericString(arsipRow.porsi_kecil.serat),
+        kalori: cleanNumericString(effectiveArsip.porsi_kecil.energi),
+        protein: cleanNumericString(effectiveArsip.porsi_kecil.protein),
+        lemak: cleanNumericString(effectiveArsip.porsi_kecil.lemak),
+        karbohidrat: cleanNumericString(effectiveArsip.porsi_kecil.karbohidrat),
+        serat: cleanNumericString(effectiveArsip.porsi_kecil.serat),
       }
-    : menuHarianRow?.analisa_gizi?.porsi_kecil
+    : effectiveMenuHarian?.analisa_gizi?.porsi_kecil
       ? {
           kalori: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_kecil.energi ??
-              menuHarianRow.analisa_gizi.porsi_kecil.energi_kkal
+            effectiveMenuHarian.analisa_gizi.porsi_kecil.energi ??
+              effectiveMenuHarian.analisa_gizi.porsi_kecil.energi_kkal
           ),
           protein: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_kecil.protein ??
-              menuHarianRow.analisa_gizi.porsi_kecil.protein_gr
+            effectiveMenuHarian.analisa_gizi.porsi_kecil.protein ??
+              effectiveMenuHarian.analisa_gizi.porsi_kecil.protein_gr
           ),
           lemak: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_kecil.lemak ??
-              menuHarianRow.analisa_gizi.porsi_kecil.lemak_gr
+            effectiveMenuHarian.analisa_gizi.porsi_kecil.lemak ??
+              effectiveMenuHarian.analisa_gizi.porsi_kecil.lemak_gr
           ),
           karbohidrat: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_kecil.karbohidrat ??
-              menuHarianRow.analisa_gizi.porsi_kecil.karbohidrat_gr
+            effectiveMenuHarian.analisa_gizi.porsi_kecil.karbohidrat ??
+              effectiveMenuHarian.analisa_gizi.porsi_kecil.karbohidrat_gr
           ),
           serat: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_kecil.serat ??
-              menuHarianRow.analisa_gizi.porsi_kecil.serat_gr
+            effectiveMenuHarian.analisa_gizi.porsi_kecil.serat ??
+              effectiveMenuHarian.analisa_gizi.porsi_kecil.serat_gr
           ),
         }
       : null
 
-  const porsiBesarFromArsip: TvNutritionMetrics | null = arsipRow?.porsi_besar
+  const porsiBesarFromArsip: TvNutritionMetrics | null = effectiveArsip?.porsi_besar
     ? {
-        kalori: cleanNumericString(arsipRow.porsi_besar.energi),
-        protein: cleanNumericString(arsipRow.porsi_besar.protein),
-        lemak: cleanNumericString(arsipRow.porsi_besar.lemak),
-        karbohidrat: cleanNumericString(arsipRow.porsi_besar.karbohidrat),
-        serat: cleanNumericString(arsipRow.porsi_besar.serat),
+        kalori: cleanNumericString(effectiveArsip.porsi_besar.energi),
+        protein: cleanNumericString(effectiveArsip.porsi_besar.protein),
+        lemak: cleanNumericString(effectiveArsip.porsi_besar.lemak),
+        karbohidrat: cleanNumericString(effectiveArsip.porsi_besar.karbohidrat),
+        serat: cleanNumericString(effectiveArsip.porsi_besar.serat),
       }
-    : menuHarianRow?.analisa_gizi?.porsi_besar
+    : effectiveMenuHarian?.analisa_gizi?.porsi_besar
       ? {
           kalori: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_besar.energi ??
-              menuHarianRow.analisa_gizi.porsi_besar.energi_kkal
+            effectiveMenuHarian.analisa_gizi.porsi_besar.energi ??
+              effectiveMenuHarian.analisa_gizi.porsi_besar.energi_kkal
           ),
           protein: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_besar.protein ??
-              menuHarianRow.analisa_gizi.porsi_besar.protein_gr
+            effectiveMenuHarian.analisa_gizi.porsi_besar.protein ??
+              effectiveMenuHarian.analisa_gizi.porsi_besar.protein_gr
           ),
           lemak: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_besar.lemak ??
-              menuHarianRow.analisa_gizi.porsi_besar.lemak_gr
+            effectiveMenuHarian.analisa_gizi.porsi_besar.lemak ??
+              effectiveMenuHarian.analisa_gizi.porsi_besar.lemak_gr
           ),
           karbohidrat: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_besar.karbohidrat ??
-              menuHarianRow.analisa_gizi.porsi_besar.karbohidrat_gr
+            effectiveMenuHarian.analisa_gizi.porsi_besar.karbohidrat ??
+              effectiveMenuHarian.analisa_gizi.porsi_besar.karbohidrat_gr
           ),
           serat: cleanNumericString(
-            menuHarianRow.analisa_gizi.porsi_besar.serat ??
-              menuHarianRow.analisa_gizi.porsi_besar.serat_gr
+            effectiveMenuHarian.analisa_gizi.porsi_besar.serat ??
+              effectiveMenuHarian.analisa_gizi.porsi_besar.serat_gr
           ),
         }
       : null
 
   const fallbackKandungan: TvNutritionMetrics = {
     kalori: cleanNumericString(
-      menuHarianRow?.kandungan_gizi?.energi_kkal ?? menuHarianRow?.kalori
+      effectiveMenuHarian?.kandungan_gizi?.energi_kkal ?? effectiveMenuHarian?.kalori
     ),
-    protein: cleanNumericString(menuHarianRow?.kandungan_gizi?.protein_g),
-    lemak: cleanNumericString(menuHarianRow?.kandungan_gizi?.lemak_g),
-    karbohidrat: cleanNumericString(menuHarianRow?.kandungan_gizi?.karbohidrat_g),
-    serat: cleanNumericString(menuHarianRow?.kandungan_gizi?.serat_g),
+    protein: cleanNumericString(effectiveMenuHarian?.kandungan_gizi?.protein_g),
+    lemak: cleanNumericString(effectiveMenuHarian?.kandungan_gizi?.lemak_g),
+    karbohidrat: cleanNumericString(effectiveMenuHarian?.kandungan_gizi?.karbohidrat_g),
+    serat: cleanNumericString(effectiveMenuHarian?.kandungan_gizi?.serat_g),
   }
 
   const primaryNutrition =
@@ -333,8 +342,8 @@ export function buildTvMenuToday(
       : porsiBesarFromArsip || porsiKecilFromArsip || fallbackKandungan
 
   const versionSeed = String(Math.max(arsipTs, menuHarianTs, Date.now()))
-  const menuFoto = appendCacheBuster(menuHarianRow?.foto_url, versionSeed)
-  const arsipPoster = appendCacheBuster(arsipRow?.poster_url, versionSeed)
+  const menuFoto = appendCacheBuster(effectiveMenuHarian?.foto_url, versionSeed)
+  const arsipPoster = appendCacheBuster(effectiveArsip?.poster_url, versionSeed)
 
   const fotoUrl = useArsipPrimary
     ? arsipPoster || menuFoto
@@ -344,16 +353,16 @@ export function buildTvMenuToday(
   return {
     source: useArsipPrimary ? 'arsip_menu_gizi' : 'menu_harian',
     tanggal: todayIso,
-    hariTanggalLabel: arsipRow?.hari_tanggal_label || todayIso,
+    hariTanggalLabel: effectiveArsip?.hari_tanggal_label || todayIso,
     namaMenu: rawTitle,
     menuItems: combinedItems,
     fotoUrl,
     isPosterPortrait,
-    status: menuHarianRow?.status || 'Aktif Hari Ini',
+    status: effectiveMenuHarian?.status || 'Aktif Hari Ini',
     nutrition: primaryNutrition,
     porsiKecilNutrition: porsiKecilFromArsip,
     porsiBesarNutrition: porsiBesarFromArsip,
-    updatedAt: arsipRow?.updated_at || menuHarianRow?.created_at || new Date().toISOString(),
+    updatedAt: effectiveArsip?.updated_at || effectiveMenuHarian?.created_at || new Date().toISOString(),
   }
 }
 
@@ -955,13 +964,13 @@ export async function fetchModeTvSnapshot(options?: {
       .select('*')
       .eq('tanggal', todayIso)
       .order('created_at', { ascending: false })
-      .limit(1),
+      .limit(5),
     client
       .from('arsip_menu_gizi')
       .select('*')
       .eq('tanggal_menu', todayIso)
       .order('updated_at', { ascending: false })
-      .limit(1),
+      .limit(5),
     client
       .from('laporan_relawan')
       .select('*')
@@ -981,8 +990,12 @@ export async function fetchModeTvSnapshot(options?: {
   ])
 
   const kpmList = (kpmRes.data || []) as KelompokPenerimaManfaat[]
-  const menuHarianRow = (menuHarianRes.data?.[0] || null) as MenuHarianDB | null
-  const arsipRow = (arsipMenuRes.data?.[0] || null) as ArsipMenuGiziRecord | null
+  const menuHarianRows = (menuHarianRes.data || []) as MenuHarianDB[]
+  const menuHarianRow =
+    menuHarianRows.find((m) => String(m.status || '').toLowerCase() !== 'draft') || null
+  const arsipRows = (arsipMenuRes.data || []) as ArsipMenuGiziRecord[]
+  const arsipRow =
+    arsipRows.find((r) => String(r.status || 'published').toLowerCase() !== 'draft') || null
   const laporanRows = (laporanRes.data || []) as LaporanRelawanRecord[]
   const penerimaanRows = (penerimaanRes.data || []) as PenerimaanBarangRecord[]
   const relawanRows = (relawanRes.data || []) as Array<{

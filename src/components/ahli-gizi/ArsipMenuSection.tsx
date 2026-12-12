@@ -5,9 +5,11 @@ import {
   Archive,
   Calendar,
   CheckCircle2,
+  Clock,
   Cloud,
   Copy,
   Download,
+  FileEdit,
   Loader2,
   Lock,
   Search,
@@ -23,7 +25,10 @@ import {
   deleteArsipMenuGiziRow,
   downloadPosterUrlAsPng,
   fetchArsipMenuGiziList,
+  formatFullTanggalIndonesia,
+  getRecordDraftProgress,
   getTodayJakartaIso,
+  hasUploadedFoodPhoto,
 } from '@/lib/arsip-menu-gizi'
 import { useToast } from '@/components/toast'
 import { CloudStorageStatusBar } from '@/components/CloudStorageStatusBar'
@@ -54,13 +59,21 @@ function formatMonthLabel(ym: string): string {
   return ym
 }
 
-export default function ArsipMenuSection() {
+interface ArsipMenuSectionProps {
+  onContinueDraft?: (record: ArsipMenuGiziRecord) => void
+}
+
+export default function ArsipMenuSection({
+  onContinueDraft,
+}: ArsipMenuSectionProps) {
   const { showToast } = useToast()
   const [records, setRecords] = useState<ArsipMenuGiziRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [cloudReady, setCloudReady] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedMonth, setSelectedMonth] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'published' | 'draft'>('ALL')
+  const [deletingDraftDate, setDeletingDraftDate] = useState<string | null>(null)
 
   const [zoomRecord, setZoomRecord] = useState<ArsipMenuGiziRecord | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ArsipMenuGiziRecord | null>(
@@ -128,9 +141,21 @@ export default function ArsipMenuSection() {
     return Array.from(set).sort((a, b) => b.localeCompare(a))
   }, [records])
 
+  const publishedCount = useMemo(
+    () => records.filter((r) => r.status === 'published').length,
+    [records]
+  )
+  const draftCount = useMemo(
+    () => records.filter((r) => r.status === 'draft').length,
+    [records]
+  )
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return records.filter((r) => {
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) {
+        return false
+      }
       if (
         selectedMonth !== 'ALL' &&
         !r.tanggal_menu.startsWith(selectedMonth)
@@ -147,7 +172,19 @@ export default function ArsipMenuSection() {
         .toLowerCase()
       return haystack.includes(q)
     })
-  }, [records, searchQuery, selectedMonth])
+  }, [records, searchQuery, selectedMonth, statusFilter])
+
+  const handleQuickDeleteDraft = async (rec: ArsipMenuGiziRecord) => {
+    setDeletingDraftDate(rec.tanggal_menu)
+    try {
+      await deleteArsipMenuGiziRow(rec)
+      setRecords((prev) => prev.filter((r) => r.tanggal_menu !== rec.tanggal_menu))
+      showToast('Draft menu berhasil dihapus', 'success')
+      window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+    } finally {
+      setDeletingDraftDate(null)
+    }
+  }
 
   const handleDownloadArchivePng = async (rec: ArsipMenuGiziRecord) => {
     const filename = `Menu_SPPG_${rec.tanggal_menu}.png`
@@ -264,6 +301,47 @@ export default function ArsipMenuSection() {
         </div>
       </div>
 
+      {/* Status Filter Tabs (Semua / Terbit / Draft) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { id: 'ALL', label: `Semua (${records.length})`, tone: 'slate' },
+            {
+              id: 'published',
+              label: `Terbit (Published) (${publishedCount})`,
+              tone: 'emerald',
+            },
+            {
+              id: 'draft',
+              label: `Draft (Belum Terbit) (${draftCount})`,
+              tone: 'amber',
+            },
+          ] as const
+        ).map((tab) => {
+          const active = statusFilter === tab.id
+          const activeStyle =
+            tab.tone === 'emerald'
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : tab.tone === 'amber'
+                ? 'bg-amber-500 text-white border-amber-500'
+                : 'bg-[#0F294A] text-white border-[#0F294A]'
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                active
+                  ? activeStyle
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
+
       {/* Archive Grid */}
       {loading ? (
         <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
@@ -290,64 +368,140 @@ export default function ArsipMenuSection() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredRecords.map((rec) => {
-            const isTodayOnHome = rec.tanggal_menu === todayIso
+            const isDraft = rec.status === 'draft'
+            const isTodayOnHome = !isDraft && rec.tanggal_menu === todayIso
+            const draftProgress = getRecordDraftProgress(rec)
+            const draftPreviewPhoto = rec.draft_payload?.foodPhotoUrl
+            const hasDraftThumb = hasUploadedFoodPhoto(draftPreviewPhoto)
+            const displayDate =
+              rec.hari_tanggal_label || formatFullTanggalIndonesia(rec.tanggal_menu)
+
             return (
               <article
                 key={rec.tanggal_menu}
                 className={`rounded-2xl border overflow-hidden flex flex-col justify-between transition-all bg-white ${
-                  isTodayOnHome
-                    ? 'border-emerald-300 ring-1 ring-emerald-200/80 shadow-sm'
-                    : 'border-slate-200 hover:border-slate-300 shadow-2xs'
+                  isDraft
+                    ? 'border-amber-300 ring-1 ring-amber-200/70 shadow-2xs'
+                    : isTodayOnHome
+                      ? 'border-emerald-300 ring-1 ring-emerald-200/80 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 shadow-2xs'
                 }`}
               >
                 <div>
-                  {/* Poster Thumbnail */}
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setZoomRecord(rec)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault()
-                        setZoomRecord(rec)
-                      }
-                    }}
-                    className="relative group bg-slate-100 p-2.5 cursor-zoom-in border-b border-slate-100"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={rec.poster_url}
-                      alt={`Pamflet Menu ${rec.hari_tanggal_label}`}
-                      className="w-full aspect-[4/5] object-cover rounded-xl border border-slate-200/80"
-                    />
-                    <span className="absolute bottom-4 right-4 bg-slate-900/80 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
-                      <ZoomIn size={12} />
-                      Perbesar
-                    </span>
-                  </div>
+                  {/* Poster / Draft Thumbnail */}
+                  {isDraft ? (
+                    <div className="relative bg-gradient-to-br from-amber-50 via-white to-slate-50 p-3 border-b border-amber-100">
+                      {hasDraftThumb && draftPreviewPhoto ? (
+                        <div className="relative rounded-xl overflow-hidden border border-amber-200 aspect-[4/3] bg-slate-100">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={draftPreviewPhoto}
+                            alt={`Foto Draft ${displayDate}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute top-2 left-2 bg-amber-500 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs">
+                            Draft (Belum Terbit)
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="aspect-[4/3] rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/50 flex flex-col items-center justify-center text-center px-4">
+                          <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-2">
+                            <Clock size={20} />
+                          </div>
+                          <p className="text-xs font-extrabold text-amber-950">
+                            Draft Cicilan Menu
+                          </p>
+                          <p className="text-[11px] text-amber-800/90 mt-0.5">
+                            Belum ada foto ompreng — Lanjutkan besok pagi
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setZoomRecord(rec)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setZoomRecord(rec)
+                        }
+                      }}
+                      className="relative group bg-slate-100 p-2.5 cursor-zoom-in border-b border-slate-100"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={rec.poster_url}
+                        alt={`Pamflet Menu ${displayDate}`}
+                        className="w-full aspect-[4/5] object-cover rounded-xl border border-slate-200/80"
+                      />
+                      <span className="absolute bottom-4 right-4 bg-slate-900/80 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
+                        <ZoomIn size={12} />
+                        Perbesar
+                      </span>
+                    </div>
+                  )}
 
                   {/* Metadata */}
                   <div className="p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
                         <Calendar size={12} className="text-slate-600" />
-                        {rec.hari_tanggal_label || rec.tanggal_menu}
+                        {displayDate}
                       </span>
 
-                      {isTodayOnHome ? (
+                      {isDraft ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-900 bg-amber-100 px-2.5 py-1 rounded-full border border-amber-300">
+                          <Clock size={11} />
+                          Draft (Belum Terbit)
+                        </span>
+                      ) : (
                         <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full border border-emerald-300">
                           <CheckCircle2 size={12} />
-                          Tayang di Beranda
+                          {isTodayOnHome ? 'Terbit • Tayang Beranda' : 'Terbit (Published)'}
                         </span>
-                      ) : null}
+                      )}
                     </div>
+
+                    {isDraft ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        <span
+                          className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${
+                            draftProgress.hasItems
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {draftProgress.hasItems ? '✓ Daftar Lauk' : '○ Lauk Kosong'}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${
+                            draftProgress.hasNutrition
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {draftProgress.hasNutrition ? '✓ Nilai Gizi' : '○ Gizi Kosong'}
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${
+                            draftProgress.hasFoodPhoto
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-100 text-amber-900 border-amber-300'
+                          }`}
+                        >
+                          {draftProgress.hasFoodPhoto ? '✓ Foto Ompreng' : '⏳ Belum Ada Foto'}
+                        </span>
+                      </div>
+                    ) : null}
 
                     {/* Menu Summary */}
                     <div className="text-xs text-slate-700 leading-relaxed">
                       <span className="font-bold text-slate-900">Menu: </span>
                       {rec.items.length > 0
                         ? rec.items.join(', ')
-                        : 'Menu Harian SPPG'}
+                        : 'Belum ada daftar lauk'}
                     </div>
 
                     {/* Calorie Summary */}
@@ -374,34 +528,63 @@ export default function ArsipMenuSection() {
 
                 {/* Quick Card Actions */}
                 <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadArchivePng(rec)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    <Download size={13} />
-                    Unduh PNG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCaptionWa(rec)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    <Copy size={13} />
-                    Salin Caption WA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeleteTarget(rec)
-                      setPinInput('')
-                      setPinError('')
-                    }}
-                    title="Hapus Arsip (PIN Admin 1922)"
-                    className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition-colors cursor-pointer"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {isDraft ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onContinueDraft?.(rec)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F294A] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <FileEdit size={13} />
+                        Lanjutkan
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingDraftDate === rec.tanggal_menu}
+                        onClick={() => handleQuickDeleteDraft(rec)}
+                        title="Hapus Draft"
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 disabled:opacity-60 text-red-700 border border-red-200 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        {deletingDraftDate === rec.tanggal_menu ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Trash2 size={14} />
+                        )}
+                        Hapus
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadArchivePng(rec)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <Download size={13} />
+                        Unduh PNG
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCaptionWa(rec)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <Copy size={13} />
+                        Salin Caption WA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteTarget(rec)
+                          setPinInput('')
+                          setPinError('')
+                        }}
+                        title="Hapus Arsip (PIN Admin 1922)"
+                        className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </article>
             )

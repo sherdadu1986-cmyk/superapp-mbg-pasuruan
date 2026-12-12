@@ -3,17 +3,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toJpeg, toPng } from 'html-to-image'
 import {
+  AlertCircle,
   Calendar,
   Camera,
+  CheckCircle2,
+  Clock,
   Download,
   Eye,
+  FileEdit,
   FileImage,
+  FolderOpen,
   Image as ImageIcon,
   Layers,
   Loader2,
   Lock,
   Plus,
+  Rocket,
   RotateCcw,
+  Save,
   ShieldCheck,
   Trash2,
   Upload,
@@ -29,10 +36,23 @@ import PamfletPosterCanvas, {
   LOCKED_SOCIAL_HANDLE,
   PamfletMenuData,
 } from '@/components/ahli-gizi/PamfletPosterCanvas'
-import AutoCaptionSharePanel from '@/components/ahli-gizi/AutoCaptionSharePanel'
+import AutoCaptionSharePanel, {
+  buildMenuCaptions,
+} from '@/components/ahli-gizi/AutoCaptionSharePanel'
 import ArsipMenuSection from '@/components/ahli-gizi/ArsipMenuSection'
+import MenuEntryGateModal from '@/components/ahli-gizi/MenuEntryGateModal'
 import MenuItemQuickInputList from '@/components/ahli-gizi/MenuItemQuickInputList'
-import { saveArsipMenuGizi } from '@/lib/arsip-menu-gizi'
+import {
+  ARSIP_MENU_TABLE,
+  ArsipMenuGiziRecord,
+  deleteArsipMenuGiziRow,
+  fetchArsipMenuGiziList,
+  getMenuDraftProgress,
+  hasUploadedFoodPhoto,
+  saveArsipMenuGizi,
+  saveDraftMenuGizi,
+} from '@/lib/arsip-menu-gizi'
+import { supabase } from '@/lib/supabase'
 import {
   buildDefaultMenuDictionary,
   learnAllMenuItems,
@@ -67,7 +87,7 @@ function getJakartaTodayIso(): string {
 
 const INITIAL_DATA: Omit<PamfletMenuData, 'tanggal'> = {
   logoUrl: '/logo-bgn.png',
-  foodPhotoUrl: '/menu-today.png',
+  foodPhotoUrl: '',
   foodPhotoZoom: 1,
   foodPhotoPosX: 0,
   foodPhotoPosY: 0,
@@ -161,6 +181,16 @@ export default function AhliGiziPamfletPage() {
   const [isLoadingLightbox, setIsLoadingLightbox] = useState<boolean>(false)
   const [menuDict, setMenuDict] = useState<MenuDictionaryMap>(buildDefaultMenuDictionary)
 
+  // Entry Gate Modal & Multi-Stage Draft Workflow States
+  const [isGateModalOpen, setIsGateModalOpen] = useState<boolean>(true)
+  const [editorMode, setEditorMode] = useState<'draft' | 'publish'>('publish')
+  const [draftRecords, setDraftRecords] = useState<ArsipMenuGiziRecord[]>([])
+  const [loadingDrafts, setLoadingDrafts] = useState<boolean>(true)
+  const [deletingDraftDate, setDeletingDraftDate] = useState<string | null>(null)
+  const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false)
+  const [isPublishing, setIsPublishing] = useState<boolean>(false)
+  const [publishErrors, setPublishErrors] = useState<string[]>([])
+
   const dataRef = useRef<PamfletMenuData>(data)
   dataRef.current = data
   const menuDictRef = useRef<MenuDictionaryMap>(menuDict)
@@ -171,10 +201,44 @@ export default function AhliGiziPamfletPage() {
   const previewContainerRef = useRef<HTMLDivElement | null>(null)
   const previewSectionRef = useRef<HTMLDivElement | null>(null)
   const formSectionRef = useRef<HTMLDivElement | null>(null)
+  const photoSectionRef = useRef<HTMLElement | null>(null)
 
   const logoInputRef = useRef<HTMLInputElement | null>(null)
   const foodInputRef = useRef<HTMLInputElement | null>(null)
   const watermarkInputRef = useRef<HTMLInputElement | null>(null)
+
+  const loadDraftList = useCallback(async () => {
+    try {
+      const res = await fetchArsipMenuGiziList()
+      setDraftRecords(res.records.filter((r) => r.status === 'draft'))
+    } finally {
+      setLoadingDrafts(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadDraftList()
+    const handleRefresh = () => {
+      loadDraftList()
+    }
+    window.addEventListener('sppg-arsip-menu-updated', handleRefresh)
+
+    const channel = supabase
+      .channel('ahli-gizi-draft-list-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: ARSIP_MENU_TABLE },
+        () => {
+          loadDraftList()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      window.removeEventListener('sppg-arsip-menu-updated', handleRefresh)
+      supabase.removeChannel(channel)
+    }
+  }, [loadDraftList])
 
   // Hydrate draft from localStorage once on mount (checking 10-minute inactivity expiry)
   useEffect(() => {
@@ -214,7 +278,7 @@ export default function AhliGiziPamfletPage() {
           setData({
             logoUrl: parsed.logoUrl || defaults.logoUrl,
             tanggal: parsed.tanggal || defaults.tanggal,
-            foodPhotoUrl: parsed.foodPhotoUrl || defaults.foodPhotoUrl,
+            foodPhotoUrl: parsed.foodPhotoUrl || '',
             foodPhotoZoom:
               typeof parsed.foodPhotoZoom === 'number' ? parsed.foodPhotoZoom : 1,
             foodPhotoPosX:
@@ -278,7 +342,7 @@ export default function AhliGiziPamfletPage() {
           ...data,
           logoUrl: data.logoUrl.startsWith('data:') ? '/logo-bgn.png' : data.logoUrl,
           foodPhotoUrl: data.foodPhotoUrl.startsWith('data:')
-            ? '/menu-today.png'
+            ? ''
             : data.foodPhotoUrl,
           watermarkUrl: data.watermarkUrl.startsWith('data:')
             ? ''
@@ -600,8 +664,225 @@ export default function AhliGiziPamfletPage() {
     }
   }
 
+  const liveProgress = getMenuDraftProgress({
+    items: data.menuItems,
+    porsiKecil: data.porsiKecil,
+    porsiBesar: data.porsiBesar,
+    foodPhotoUrl: data.foodPhotoUrl,
+    status: editorMode === 'draft' ? 'draft' : 'published',
+  })
+
+  const handleSelectCreateDraftMode = () => {
+    clearAllPamfletDraftStorage()
+    setData(createInitialData())
+    setEditorMode('draft')
+    setPublishErrors([])
+    setIsGateModalOpen(false)
+    showToast(
+      'Mode Draft aktif — Foto ompreng bersifat opsional. Silakan cicil pengisian.',
+      'success'
+    )
+  }
+
+  const handleSelectPublishDirectMode = () => {
+    clearAllPamfletDraftStorage()
+    setData(createInitialData())
+    setEditorMode('publish')
+    setPublishErrors([])
+    setIsGateModalOpen(false)
+    showToast(
+      'Mode Siap Terbit aktif — Lengkapi daftar menu, nilai gizi, dan foto ompreng.',
+      'success'
+    )
+  }
+
+  const handleLoadDraftIntoEditor = (rec: ArsipMenuGiziRecord) => {
+    const dp = rec.draft_payload
+    const rawItems =
+      dp?.menuItems && dp.menuItems.length > 0
+        ? [...dp.menuItems]
+        : [...rec.items]
+    while (rawItems.length < 5) {
+      rawItems.push('-')
+    }
+
+    const defaults = createInitialData()
+    setData({
+      logoUrl: dp?.logoUrl || defaults.logoUrl,
+      tanggal: rec.tanggal_menu || dp?.tanggal || defaults.tanggal,
+      foodPhotoUrl: dp?.foodPhotoUrl || '',
+      foodPhotoZoom:
+        typeof dp?.foodPhotoZoom === 'number' ? dp.foodPhotoZoom : 1,
+      foodPhotoPosX: typeof dp?.foodPhotoPosX === 'number' ? dp.foodPhotoPosX : 0,
+      foodPhotoPosY: typeof dp?.foodPhotoPosY === 'number' ? dp.foodPhotoPosY : 0,
+      watermarkUrl: dp?.watermarkUrl || '',
+      watermarkOpacity:
+        typeof dp?.watermarkOpacity === 'number' ? dp.watermarkOpacity : 0.1,
+      menuItems: rawItems,
+      porsiKecil: {
+        energi: dp?.porsiKecil?.energi ?? rec.porsi_kecil.energi ?? '0',
+        protein: dp?.porsiKecil?.protein ?? rec.porsi_kecil.protein ?? '0',
+        lemak: dp?.porsiKecil?.lemak ?? rec.porsi_kecil.lemak ?? '0',
+        karbohidrat:
+          dp?.porsiKecil?.karbohidrat ?? rec.porsi_kecil.karbohidrat ?? '0',
+        serat: dp?.porsiKecil?.serat ?? rec.porsi_kecil.serat ?? '0',
+      },
+      porsiBesar: {
+        energi: dp?.porsiBesar?.energi ?? rec.porsi_besar.energi ?? '0',
+        protein: dp?.porsiBesar?.protein ?? rec.porsi_besar.protein ?? '0',
+        lemak: dp?.porsiBesar?.lemak ?? rec.porsi_besar.lemak ?? '0',
+        karbohidrat:
+          dp?.porsiBesar?.karbohidrat ?? rec.porsi_besar.karbohidrat ?? '0',
+        serat: dp?.porsiBesar?.serat ?? rec.porsi_besar.serat ?? '0',
+      },
+    })
+    setEditorMode(rec.status === 'draft' ? 'draft' : 'publish')
+    setPublishErrors([])
+    setIsGateModalOpen(false)
+    showToast(
+      `Draft ${rec.hari_tanggal_label || rec.tanggal_menu} berhasil dimuat ke editor!`,
+      'success'
+    )
+    formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleDeleteDraftFromGate = async (rec: ArsipMenuGiziRecord) => {
+    setDeletingDraftDate(rec.tanggal_menu)
+    try {
+      await deleteArsipMenuGiziRow(rec)
+      setDraftRecords((prev) =>
+        prev.filter((r) => r.tanggal_menu !== rec.tanggal_menu)
+      )
+      window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+      showToast('Draft menu berhasil dihapus', 'success')
+    } finally {
+      setDeletingDraftDate(null)
+    }
+  }
+
+  const handleSaveAsDraft = async () => {
+    syncMenuDictionaryFromCurrentItems()
+    const targetDate = data.tanggal || getJakartaTodayIso()
+    const badge = formatTanggalBadgeIndonesia(targetDate)
+    const captionWa = buildMenuCaptions({ ...data, tanggal: targetDate }).whatsapp
+
+    setIsSavingDraft(true)
+    setPublishErrors([])
+    try {
+      const res = await saveDraftMenuGizi({
+        tanggalMenu: targetDate,
+        hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
+        draftData: { ...data, tanggal: targetDate },
+        captionWa,
+      })
+      setEditorMode('draft')
+      window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+      await loadDraftList()
+      if (res.savedToCloud) {
+        showToast(
+          'Draft menu berhasil disimpan! Anda dapat melanjutkannya kapan saja.',
+          'success'
+        )
+      } else {
+        showToast(
+          `Draft menu berhasil disimpan! (${res.warningMessage || 'Cache lokal'})`,
+          'warning'
+        )
+      }
+    } catch (err) {
+      console.error('Save draft error:', err)
+      showToast('Gagal menyimpan draft menu. Silakan coba lagi.', 'error')
+    } finally {
+      setIsSavingDraft(false)
+    }
+  }
+
+  const handlePublishPamflet = async () => {
+    syncMenuDictionaryFromCurrentItems()
+    const progress = getMenuDraftProgress({
+      items: data.menuItems,
+      porsiKecil: data.porsiKecil,
+      porsiBesar: data.porsiBesar,
+      foodPhotoUrl: data.foodPhotoUrl,
+    })
+
+    if (progress.missingReasons.length > 0) {
+      setPublishErrors(progress.missingReasons)
+      showToast(progress.missingReasons[0], 'error')
+      if (!progress.hasFoodPhoto) {
+        photoSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        })
+      } else {
+        formSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        })
+      }
+      return
+    }
+
+    if (!posterRef.current) {
+      showToast('Canvas poster belum siap', 'error')
+      return
+    }
+
+    setPublishErrors([])
+    setIsPublishing(true)
+    try {
+      const targetDate = data.tanggal || getJakartaTodayIso()
+      const badge = formatTanggalBadgeIndonesia(targetDate)
+      const captionWa = buildMenuCaptions({ ...data, tanggal: targetDate }).whatsapp
+      const pngDataUrl = await renderPosterDataUrl('png')
+
+      const res = await saveArsipMenuGizi({
+        pngDataUrl,
+        tanggalMenu: targetDate,
+        hariTanggalLabel: `${badge.hari}, ${badge.tanggal}`,
+        items: data.menuItems,
+        porsiKecil: data.porsiKecil,
+        porsiBesar: data.porsiBesar,
+        captionWa,
+        draftPayload: { ...data, tanggal: targetDate },
+      })
+
+      setEditorMode('publish')
+      window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+      await loadDraftList()
+
+      if (res.savedToCloud) {
+        showToast(
+          'Pamflet resmi diterbitkan! Tayang di Beranda & Mode Layar TV serta siap diunduh PNG/JPG.',
+          'success'
+        )
+      } else {
+        showToast(
+          'Pamflet diterbitkan di arsip lokal (jalankan SQL arsip_menu_gizi di Supabase untuk sync cloud).',
+          'warning'
+        )
+      }
+    } catch (err) {
+      console.error('Publish pamflet error:', err)
+      showToast('Gagal menerbitkan pamflet menu. Silakan coba lagi.', 'error')
+    } finally {
+      setIsPublishing(false)
+    }
+  }
+
   const handleExport = async (format: 'png' | 'jpg') => {
     syncMenuDictionaryFromCurrentItems()
+    if (!hasUploadedFoodPhoto(data.foodPhotoUrl)) {
+      showToast(
+        'Upload foto ompreng terlebih dahulu sebelum mengunduh pamflet JPG/PNG.',
+        'warning'
+      )
+      photoSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      })
+      return
+    }
     if (!posterRef.current) {
       showToast('Canvas poster belum siap', 'error')
       return
@@ -640,6 +921,13 @@ export default function AhliGiziPamfletPage() {
     captionWa: string
   ) => {
     syncMenuDictionaryFromCurrentItems()
+    if (!hasUploadedFoodPhoto(data.foodPhotoUrl)) {
+      showToast(
+        'Upload foto ompreng terlebih dahulu sebelum menerbitkan pamflet.',
+        'warning'
+      )
+      return
+    }
     const targetDate = data.tanggal || getJakartaTodayIso()
     const badge = formatTanggalBadgeIndonesia(targetDate)
     const res = await saveArsipMenuGizi({
@@ -650,15 +938,18 @@ export default function AhliGiziPamfletPage() {
       porsiKecil: data.porsiKecil,
       porsiBesar: data.porsiBesar,
       captionWa,
+      draftPayload: { ...data, tanggal: targetDate },
     })
 
+    setEditorMode('publish')
     window.dispatchEvent(new CustomEvent('sppg-arsip-menu-updated'))
+    await loadDraftList()
 
     if (res.savedToCloud) {
       showToast(
         res.compressedSizeKB
-          ? `Pamflet terkompresi (${res.compressedSizeKB} KB), tersimpan ke Arsip & disinkronkan ke Beranda!`
-          : 'Pamflet tersimpan ke Arsip & disinkronkan ke Beranda!',
+          ? `Pamflet terkompresi (${res.compressedSizeKB} KB), diterbitkan ke Arsip, Beranda & Layar TV!`
+          : 'Pamflet diterbitkan ke Arsip, Beranda & Layar TV!',
         'success'
       )
     } else {
@@ -723,6 +1014,151 @@ export default function AhliGiziPamfletPage() {
               Reset Default
             </button>
           </div>
+        </div>
+
+        {/* Bar Kontrol Draft & Publish di Atas Editor Pamflet */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm mb-6 space-y-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
+            {/* Mode Indicator + 3 Progress Badges */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {editorMode === 'draft' ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold">
+                    <FileEdit size={13} />
+                    Mode Draft (Cicil Bertahap • Foto Opsional)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-extrabold">
+                    <Rocket size={13} />
+                    Mode Siap Terbit (Tayang TV &amp; Beranda)
+                  </span>
+                )}
+
+                <span className="text-xs font-semibold text-slate-500">
+                  Target Tanggal:{' '}
+                  <strong className="text-slate-900">
+                    {tanggalBadge.hari}, {tanggalBadge.tanggal}
+                  </strong>
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                    liveProgress.hasItems
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-slate-100 text-slate-500 border-slate-200'
+                  }`}
+                >
+                  {liveProgress.hasItems ? (
+                    <>
+                      <CheckCircle2 size={11} /> Daftar Lauk
+                    </>
+                  ) : (
+                    '○ Daftar Lauk'
+                  )}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                    liveProgress.hasNutrition
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-slate-100 text-slate-500 border-slate-200'
+                  }`}
+                >
+                  {liveProgress.hasNutrition ? (
+                    <>
+                      <CheckCircle2 size={11} /> Nilai Gizi
+                    </>
+                  ) : (
+                    '○ Nilai Gizi'
+                  )}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                    liveProgress.hasFoodPhoto
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-100 text-amber-900 border-amber-300'
+                  }`}
+                >
+                  {liveProgress.hasFoodPhoto ? (
+                    <>
+                      <CheckCircle2 size={11} /> Foto Ompreng
+                    </>
+                  ) : (
+                    <>
+                      <Clock size={11} /> Belum Ada Foto
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {/* Action Buttons: Open Gate, Save Draft, Publish */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsGateModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                <FolderOpen size={15} className="text-amber-600" />
+                <span>Buka Gerbang / Daftar Draft ({draftRecords.length})</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSavingDraft || isPublishing}
+                onClick={handleSaveAsDraft}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer"
+              >
+                {isSavingDraft ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    Menyimpan Draft...
+                  </>
+                ) : (
+                  <>
+                    <Save size={15} />
+                    Simpan sebagai Draft
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={isPublishing || isSavingDraft}
+                onClick={handlePublishPamflet}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
+              >
+                {isPublishing ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    Menerbitkan...
+                  </>
+                ) : (
+                  <>
+                    <Rocket size={15} />
+                    Terbitkan Pamflet (Publish)
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {publishErrors.length > 0 ? (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-start gap-2 text-xs text-rose-800">
+              <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-extrabold">
+                  Lengkapi syarat berikut sebelum klik Terbitkan Pamflet (atau simpan sebagai Draft dahulu):
+                </p>
+                <ul className="list-disc list-inside mt-1 space-y-0.5 font-semibold">
+                  {publishErrors.map((err) => (
+                    <li key={err}>{err}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {/* Split-Screen Main Content */}
@@ -837,25 +1273,51 @@ export default function AhliGiziPamfletPage() {
             </section>
 
             {/* 2. Foto Ompreng (4:3 Landscape) & Watermark Dapur */}
-            <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                <Camera size={18} className="text-emerald-600" />
-                <h2 className="text-base font-bold text-slate-900">
-                  2. Foto Menu Makanan (Ompreng) &amp; Watermark
-                </h2>
+            <section
+              ref={photoSectionRef}
+              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <Camera size={18} className="text-emerald-600" />
+                  <h2 className="text-base font-bold text-slate-900">
+                    2. Foto Menu Makanan (Ompreng) &amp; Watermark
+                  </h2>
+                </div>
+                {hasUploadedFoodPhoto(data.foodPhotoUrl) ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <CheckCircle2 size={12} /> Foto Ompreng Siap
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                    <Clock size={12} />{' '}
+                    {editorMode === 'draft'
+                      ? 'Opsional di Mode Draft'
+                      : 'Wajib untuk Terbitkan Pamflet'}
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-[176px_1fr] gap-4 items-start">
                 <div className="w-44 aspect-[330/235] rounded-[20px] bg-white p-1 border-2 border-[#FDE68A] shadow-sm shrink-0 overflow-hidden mx-auto sm:mx-0">
-                  <div className="w-full h-full rounded-xl overflow-hidden bg-white">
-                    <img
-                      src={data.foodPhotoUrl || '/menu-today.png'}
-                      alt="Preview Foto Menu"
-                      style={{
-                        transform: `scale(${data.foodPhotoZoom || 1}) translate(${data.foodPhotoPosX || 0}%, ${data.foodPhotoPosY || 0}%)`,
-                      }}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="w-full h-full rounded-xl overflow-hidden bg-slate-50">
+                    {data.foodPhotoUrl && data.foodPhotoUrl.trim().length > 0 ? (
+                      <img
+                        src={data.foodPhotoUrl}
+                        alt="Preview Foto Menu"
+                        style={{
+                          transform: `scale(${data.foodPhotoZoom || 1}) translate(${data.foodPhotoPosX || 0}%, ${data.foodPhotoPosY || 0}%)`,
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-center px-3 border border-dashed border-amber-300 rounded-xl bg-amber-50/50">
+                        <Camera size={22} className="text-amber-600 mb-1" />
+                        <span className="text-[11px] font-bold text-slate-700 leading-tight">
+                          Belum Ada Foto Ompreng
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -867,6 +1329,9 @@ export default function AhliGiziPamfletPage() {
                     className="hidden"
                     onChange={(e) => {
                       handleUploadImage(e.target.files?.[0], 'foodPhotoUrl')
+                      setPublishErrors((prev) =>
+                        prev.filter((err) => !err.toLowerCase().includes('foto'))
+                      )
                       e.target.value = ''
                     }}
                   />
@@ -879,21 +1344,22 @@ export default function AhliGiziPamfletPage() {
                       <Upload size={14} />
                       Upload Foto Makanan
                     </button>
-                    {data.foodPhotoUrl !== '/menu-today.png' ? (
+                    {data.foodPhotoUrl && data.foodPhotoUrl.trim().length > 0 ? (
                       <button
                         type="button"
                         onClick={() =>
                           setData((prev) => ({
                             ...prev,
-                            foodPhotoUrl: '/menu-today.png',
+                            foodPhotoUrl: '',
                             foodPhotoZoom: 1,
                             foodPhotoPosX: 0,
                             foodPhotoPosY: 0,
                           }))
                         }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
                       >
-                        Pakai Foto Contoh
+                        <Trash2 size={13} />
+                        Hapus Foto
                       </button>
                     ) : null}
                   </div>
@@ -1290,8 +1756,21 @@ export default function AhliGiziPamfletPage() {
         </div>
 
         {/* Bottom Archive Section */}
-        <ArsipMenuSection />
+        <ArsipMenuSection onContinueDraft={handleLoadDraftIntoEditor} />
       </div>
+
+      {/* Entry Gate Modal */}
+      <MenuEntryGateModal
+        isOpen={isGateModalOpen}
+        drafts={draftRecords}
+        loadingDrafts={loadingDrafts}
+        deletingDate={deletingDraftDate}
+        onClose={() => setIsGateModalOpen(false)}
+        onSelectCreateDraft={handleSelectCreateDraftMode}
+        onSelectPublishDirect={handleSelectPublishDirectMode}
+        onContinueDraft={handleLoadDraftIntoEditor}
+        onDeleteDraft={handleDeleteDraftFromGate}
+      />
 
       {/* Fullscreen Lightbox Modal (on-demand HD render, supports mobile pinch-to-zoom) */}
       {isLightboxOpen ? (

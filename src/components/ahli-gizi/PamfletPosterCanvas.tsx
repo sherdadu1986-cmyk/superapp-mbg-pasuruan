@@ -724,15 +724,42 @@ export default function PamfletPosterCanvas({
         {/* Centered Balanced 4:3 Tray Frame (w-[330px] h-[235px]) */}
         <div className="w-[330px] h-[235px] mx-auto rounded-[24px] bg-gradient-to-br from-white to-[#FEF3C7]/70 p-1 border-2 border-[#FDE68A] shrink-0">
           <div className="relative w-full h-full rounded-[19px] overflow-hidden bg-slate-100">
-            <img
-              src={data.foodPhotoUrl || '/menu-today.png'}
-              alt="Foto Ompreng Menu Makanan"
-              style={{
-                transform: `scale(${data.foodPhotoZoom || 1}) translate(${data.foodPhotoPosX || 0}%, ${data.foodPhotoPosY || 0}%)`,
-                transformOrigin: 'center center',
-              }}
-              className="w-full h-full object-cover"
-            />
+            {data.foodPhotoUrl && data.foodPhotoUrl.trim().length > 0 ? (
+              <img
+                src={data.foodPhotoUrl}
+                alt="Foto Ompreng Menu Makanan"
+                style={{
+                  transform: `scale(${data.foodPhotoZoom || 1}) translate(${data.foodPhotoPosX || 0}%, ${data.foodPhotoPosY || 0}%)`,
+                  transformOrigin: 'center center',
+                }}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-center px-5 bg-gradient-to-br from-amber-50/80 via-white to-slate-100 border-2 border-dashed border-amber-300/80 rounded-[19px]">
+                <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-2">
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                    <circle cx="12" cy="13" r="3" />
+                  </svg>
+                </div>
+                <p className="text-[12px] font-extrabold text-slate-800">
+                  Foto Ompreng Belum Diupload
+                </p>
+                <p className="text-[10.5px] font-medium text-slate-500 mt-0.5">
+                  Mode Draft — Lengkapi foto sebelum diterbitkan
+                </p>
+              </div>
+            )}
           </div>
         </div>
 

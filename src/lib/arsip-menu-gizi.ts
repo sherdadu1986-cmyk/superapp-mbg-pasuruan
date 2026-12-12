@@ -1,10 +1,26 @@
 import { supabase } from './supabase'
-import type { GiziValues } from '@/components/ahli-gizi/PamfletPosterCanvas'
-import { compressMenuPamphlet } from '@/utils/imageCompressor'
+import type { GiziValues, PamfletMenuData } from '@/components/ahli-gizi/PamfletPosterCanvas'
+import { compressMenuPamphlet, compressVolunteerPhoto } from '@/utils/imageCompressor'
 
 export const ARSIP_MENU_TABLE = 'arsip_menu_gizi'
 export const PAMFLET_BUCKET = 'pamflet-menu'
 const LS_ARSIP_MENU_KEY = 'sppg_arsip_menu_gizi_cache_v1'
+
+export type ArsipMenuStatus = 'draft' | 'published'
+
+export interface DraftEditorPayload {
+  logoUrl?: string
+  tanggal?: string
+  foodPhotoUrl?: string
+  foodPhotoZoom?: number
+  foodPhotoPosX?: number
+  foodPhotoPosY?: number
+  watermarkUrl?: string
+  watermarkOpacity?: number
+  menuItems?: string[]
+  porsiKecil?: GiziValues
+  porsiBesar?: GiziValues
+}
 
 export interface ArsipMenuGiziRecord {
   id: string
@@ -17,7 +33,103 @@ export interface ArsipMenuGiziRecord {
   porsi_besar: GiziValues
   poster_url: string
   caption_wa: string
+  status: ArsipMenuStatus
+  draft_payload?: DraftEditorPayload | null
   isLocalFallback?: boolean
+}
+
+export interface MenuDraftProgress {
+  hasItems: boolean
+  hasNutrition: boolean
+  hasFoodPhoto: boolean
+  completedSteps: number
+  totalSteps: number
+  missingReasons: string[]
+}
+
+const HARI_FULL_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+const BULAN_FULL_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+]
+
+export function formatFullTanggalIndonesia(isoDate: string): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || '-'
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  if (Number.isNaN(dt.getTime())) return isoDate
+  const hari = HARI_FULL_ID[dt.getDay()] || ''
+  const bulan = BULAN_FULL_ID[m - 1] || ''
+  return `${hari}, ${d} ${bulan} ${y}`
+}
+
+export function hasUploadedFoodPhoto(url?: string | null): boolean {
+  const clean = String(url || '').trim()
+  return clean.length > 0 && clean !== '/menu-today.png'
+}
+
+function hasPositiveNutritionValues(gizi?: Partial<GiziValues> | null): boolean {
+  if (!gizi) return false
+  return [gizi.energi, gizi.protein, gizi.lemak, gizi.karbohidrat, gizi.serat].some((raw) => {
+    const num = Number(String(raw ?? '0').replace(',', '.').trim())
+    return Number.isFinite(num) && num > 0
+  })
+}
+
+export function getMenuDraftProgress(input: {
+  items?: string[]
+  porsiKecil?: Partial<GiziValues> | null
+  porsiBesar?: Partial<GiziValues> | null
+  foodPhotoUrl?: string | null
+  posterUrl?: string | null
+  status?: ArsipMenuStatus
+}): MenuDraftProgress {
+  const hasItems = (input.items || []).some((m) => {
+    const t = String(m || '').trim()
+    return t.length > 0 && t !== '-'
+  })
+  const hasNutrition =
+    hasPositiveNutritionValues(input.porsiKecil) &&
+    hasPositiveNutritionValues(input.porsiBesar)
+  const hasFoodPhoto =
+    hasUploadedFoodPhoto(input.foodPhotoUrl) ||
+    (input.status === 'published' && hasUploadedFoodPhoto(input.posterUrl))
+
+  const missingReasons: string[] = []
+  if (!hasItems) missingReasons.push('Daftar lauk/item menu belum diisi')
+  if (!hasNutrition) missingReasons.push('Angka nilai gizi Porsi Kecil & Porsi Besar belum diisi')
+  if (!hasFoodPhoto) missingReasons.push('Foto ompreng belum diupload')
+
+  const completedSteps = [hasItems, hasNutrition, hasFoodPhoto].filter(Boolean).length
+  return {
+    hasItems,
+    hasNutrition,
+    hasFoodPhoto,
+    completedSteps,
+    totalSteps: 3,
+    missingReasons,
+  }
+}
+
+export function getRecordDraftProgress(rec: ArsipMenuGiziRecord): MenuDraftProgress {
+  return getMenuDraftProgress({
+    items: rec.draft_payload?.menuItems ?? rec.items,
+    porsiKecil: rec.draft_payload?.porsiKecil ?? rec.porsi_kecil,
+    porsiBesar: rec.draft_payload?.porsiBesar ?? rec.porsi_besar,
+    foodPhotoUrl: rec.draft_payload?.foodPhotoUrl,
+    posterUrl: rec.poster_url,
+    status: rec.status,
+  })
 }
 
 export function getTodayJakartaIso(): string {
@@ -44,6 +156,13 @@ function normalizeGizi(raw: any): GiziValues {
 }
 
 function normalizeRecord(raw: any, isLocal = false): ArsipMenuGiziRecord {
+  const statusVal: ArsipMenuStatus =
+    String(raw?.status || 'published').toLowerCase() === 'draft' ? 'draft' : 'published'
+  const draftPayload: DraftEditorPayload | null =
+    raw?.draft_payload && typeof raw.draft_payload === 'object'
+      ? (raw.draft_payload as DraftEditorPayload)
+      : null
+
   return {
     id: String(raw?.id || `local-${raw?.tanggal_menu || Date.now()}`),
     created_at: String(raw?.created_at || new Date().toISOString()),
@@ -57,6 +176,8 @@ function normalizeRecord(raw: any, isLocal = false): ArsipMenuGiziRecord {
     porsi_besar: normalizeGizi(raw?.porsi_besar),
     poster_url: String(raw?.poster_url || ''),
     caption_wa: String(raw?.caption_wa || ''),
+    status: statusVal,
+    draft_payload: draftPayload,
     isLocalFallback: isLocal || Boolean(raw?.isLocalFallback),
   }
 }
@@ -150,12 +271,13 @@ export async function fetchTodayAndPreviousMenuGizi(): Promise<{
 }> {
   const todayIso = getTodayJakartaIso()
   const { records, cloudReady } = await fetchArsipMenuGiziList()
+  const publishedRecords = records.filter((r) => r.status === 'published')
 
   const todayRecord =
-    records.find((r) => r.tanggal_menu === todayIso) || null
+    publishedRecords.find((r) => r.tanggal_menu === todayIso) || null
   const previousRecord =
-    records.find((r) => r.tanggal_menu < todayIso) ||
-    records.find((r) => r.tanggal_menu !== todayIso) ||
+    publishedRecords.find((r) => r.tanggal_menu < todayIso) ||
+    publishedRecords.find((r) => r.tanggal_menu !== todayIso) ||
     null
 
   return {
@@ -163,6 +285,148 @@ export async function fetchTodayAndPreviousMenuGizi(): Promise<{
     todayRecord,
     previousRecord,
     cloudReady,
+  }
+}
+
+function isMissingDraftSchemaColumnError(msg: string): boolean {
+  const m = msg.toLowerCase()
+  return (
+    (m.includes('status') || m.includes('draft_payload')) &&
+    (m.includes('does not exist') || m.includes('could not find'))
+  )
+}
+
+async function uploadDataUrlAssetIfNeeded(
+  rawUrl: string,
+  storagePathPrefix: string
+): Promise<string> {
+  const clean = String(rawUrl || '').trim()
+  if (!clean || !clean.startsWith('data:') || typeof document === 'undefined') {
+    return clean
+  }
+  try {
+    const compressed = await compressVolunteerPhoto(clean)
+    const filePath = `${storagePathPrefix}.${compressed.extension}`
+    const { error: uploadErr } = await supabase.storage
+      .from(PAMFLET_BUCKET)
+      .upload(filePath, compressed.blob, {
+        upsert: true,
+        contentType: compressed.mimeType,
+        cacheControl: '3600',
+      })
+    if (!uploadErr) {
+      const { data: pubData } = supabase.storage
+        .from(PAMFLET_BUCKET)
+        .getPublicUrl(filePath)
+      if (pubData?.publicUrl) {
+        return `${pubData.publicUrl}?t=${Date.now()}`
+      }
+    }
+    return compressed.dataUrl
+  } catch {
+    return clean
+  }
+}
+
+export async function saveDraftMenuGizi(input: {
+  tanggalMenu: string
+  hariTanggalLabel: string
+  draftData: PamfletMenuData
+  captionWa: string
+}): Promise<{
+  record: ArsipMenuGiziRecord
+  savedToCloud: boolean
+  warningMessage?: string
+}> {
+  const cleanItems = input.draftData.menuItems
+    .map((m) => m.trim())
+    .filter((m) => m.length > 0 && m !== '-')
+
+  const persistedFoodPhotoUrl = hasUploadedFoodPhoto(input.draftData.foodPhotoUrl)
+    ? await uploadDataUrlAssetIfNeeded(
+        input.draftData.foodPhotoUrl,
+        `draft-food-${input.tanggalMenu}`
+      )
+    : ''
+
+  const persistedWatermarkUrl = input.draftData.watermarkUrl
+    ? await uploadDataUrlAssetIfNeeded(
+        input.draftData.watermarkUrl,
+        `draft-wm-${input.tanggalMenu}`
+      )
+    : ''
+
+  const draftPayload: DraftEditorPayload = {
+    logoUrl: input.draftData.logoUrl,
+    tanggal: input.tanggalMenu,
+    foodPhotoUrl: persistedFoodPhotoUrl,
+    foodPhotoZoom: input.draftData.foodPhotoZoom,
+    foodPhotoPosX: input.draftData.foodPhotoPosX,
+    foodPhotoPosY: input.draftData.foodPhotoPosY,
+    watermarkUrl: persistedWatermarkUrl,
+    watermarkOpacity: input.draftData.watermarkOpacity,
+    menuItems: [...input.draftData.menuItems],
+    porsiKecil: { ...input.draftData.porsiKecil },
+    porsiBesar: { ...input.draftData.porsiBesar },
+  }
+
+  const nowIso = new Date().toISOString()
+  const payload = {
+    tanggal_menu: input.tanggalMenu,
+    hari_tanggal_label: input.hariTanggalLabel,
+    items: cleanItems,
+    porsi_kecil: input.draftData.porsiKecil,
+    porsi_besar: input.draftData.porsiBesar,
+    poster_url: '',
+    caption_wa: input.captionWa,
+    status: 'draft' as const,
+    draft_payload: draftPayload,
+    updated_at: nowIso,
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from(ARSIP_MENU_TABLE)
+      .upsert(payload, { onConflict: 'tanggal_menu' })
+      .select()
+      .single()
+
+    if (error) {
+      throw new Error(error.message)
+    }
+
+    const savedRecord = normalizeRecord(data, false)
+    const existingLocal = readLocalArsipCache().filter(
+      (r) => r.tanggal_menu !== savedRecord.tanggal_menu
+    )
+    writeLocalArsipCache(sortByTanggalDesc([savedRecord, ...existingLocal]))
+
+    return {
+      record: savedRecord,
+      savedToCloud: true,
+    }
+  } catch (err: any) {
+    const msg = String(err?.message || '')
+    const fallbackRecord = normalizeRecord(
+      {
+        ...payload,
+        id: `local-draft-${input.tanggalMenu}`,
+        created_at: nowIso,
+      },
+      true
+    )
+    const existingLocal = readLocalArsipCache().filter(
+      (r) => r.tanggal_menu !== fallbackRecord.tanggal_menu
+    )
+    writeLocalArsipCache(sortByTanggalDesc([fallbackRecord, ...existingLocal]))
+
+    return {
+      record: fallbackRecord,
+      savedToCloud: false,
+      warningMessage: isMissingDraftSchemaColumnError(msg)
+        ? 'Draft tersimpan di browser. Jalankan SQL migration_arsip_menu_gizi_draft.sql di Supabase agar Draft tersinkronisasi antar perangkat.'
+        : msg || 'Draft tersimpan di cache lokal browser.',
+    }
   }
 }
 
@@ -174,6 +438,7 @@ export async function saveArsipMenuGizi(input: {
   porsiKecil: GiziValues
   porsiBesar: GiziValues
   captionWa: string
+  draftPayload?: DraftEditorPayload | null
 }): Promise<{
   record: ArsipMenuGiziRecord
   savedToCloud: boolean
@@ -244,7 +509,7 @@ export async function saveArsipMenuGizi(input: {
   }
 
   const nowIso = new Date().toISOString()
-  const payload = {
+  const basePayload = {
     tanggal_menu: input.tanggalMenu,
     hari_tanggal_label: input.hariTanggalLabel,
     items: cleanItems,
@@ -254,13 +519,28 @@ export async function saveArsipMenuGizi(input: {
     caption_wa: input.captionWa,
     updated_at: nowIso,
   }
+  const fullPayload = {
+    ...basePayload,
+    status: 'published' as const,
+    draft_payload: input.draftPayload ?? null,
+  }
 
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from(ARSIP_MENU_TABLE)
-      .upsert(payload, { onConflict: 'tanggal_menu' })
+      .upsert(fullPayload, { onConflict: 'tanggal_menu' })
       .select()
       .single()
+
+    if (error && isMissingDraftSchemaColumnError(error.message)) {
+      const retry = await supabase
+        .from(ARSIP_MENU_TABLE)
+        .upsert(basePayload, { onConflict: 'tanggal_menu' })
+        .select()
+        .single()
+      data = retry.data
+      error = retry.error
+    }
 
     if (error) {
       throw new Error(error.message)
@@ -286,7 +566,7 @@ export async function saveArsipMenuGizi(input: {
   } catch (err: any) {
     const fallbackRecord = normalizeRecord(
       {
-        ...payload,
+        ...fullPayload,
         id: `local-${input.tanggalMenu}`,
         created_at: nowIso,
       },
